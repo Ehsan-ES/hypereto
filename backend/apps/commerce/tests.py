@@ -1,0 +1,78 @@
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from rest_framework.test import APIClient
+from apps.catalog.models import Category, Product
+from apps.inventory.models import StockLevel, StockMovement
+from .models import Order, OrderItem
+
+
+class OrderApiTests(TestCase):
+    def test_customer_can_only_see_their_own_orders(self):
+        user_model = get_user_model()
+        customer = user_model.objects.create_user(username="customer")
+        other_customer = user_model.objects.create_user(username="other-customer")
+        Order.objects.create(customer=customer, total=1000)
+        Order.objects.create(customer=other_customer, total=2000)
+
+        client = APIClient()
+        self.assertEqual(client.get("/api/v1/orders/").status_code, 401)
+        client.force_authenticate(customer)
+        response = client.get("/api/v1/orders/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data["results"]), 1)
+        self.assertEqual(response.data["results"][0]["total"], 1000)
+
+    def test_customer_checkout_reserves_stock_and_snapshots_cost_privately(self):
+        customer = get_user_model().objects.create_user(username="checkout-customer")
+        category = Category.objects.create(name="خوراکی", slug="checkout-category")
+        product = Product.objects.create(category=category, name="چای", slug="checkout-tea", sku="TEA-01", price=120000, cost_price=70000)
+        level = StockLevel.objects.create(product=product, location_code="main", on_hand=5)
+        client = APIClient()
+        client.force_authenticate(customer)
+
+        response = client.post("/api/v1/orders/", {
+            "address_snapshot": {"address": "تهران", "phone": "09120000000"},
+            "items": [{"product": product.id, "quantity": 2}],
+        }, format="json")
+
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data["subtotal"], 240000)
+        self.assertNotIn("unit_cost", response.data["items"][0])
+        self.assertEqual(OrderItem.objects.get().unit_cost, 70000)
+        level.refresh_from_db()
+        self.assertEqual(level.reserved, 2)
+
+        staff = get_user_model().objects.create_user(username="finance-staff", is_staff=True)
+        staff_client = APIClient()
+        staff_client.force_authenticate(staff)
+        status_response = staff_client.patch(f"/api/v1/orders/{response.data['id']}/status/", {"status": "paid"}, format="json")
+        self.assertEqual(status_response.status_code, 200)
+        report = staff_client.get("/api/v1/cms/reports/financial/")
+        self.assertEqual(report.data["order_sales"], 240000)
+        self.assertEqual(report.data["order_cost"], 140000)
+        self.assertEqual(report.data["order_gross_profit"], 100000)
+
+    def test_staff_shipment_reduces_on_hand_and_writes_stock_movement(self):
+        staff = get_user_model().objects.create_user(username="shipment-admin", is_staff=True)
+        customer = get_user_model().objects.create_user(username="shipment-customer")
+        category = Category.objects.create(name="میوه", slug="shipment-category")
+        product = Product.objects.create(category=category, name="سیب", slug="shipment-apple", sku="APPLE-01", price=50000)
+        level = StockLevel.objects.create(product=product, location_code="main", on_hand=6, reserved=2)
+        order = Order.objects.create(customer=customer, status=Order.Status.PROCESSING, subtotal=100000, total=145000)
+        OrderItem.objects.create(order=order, product=product, product_name=product.name, quantity=2, unit_price=50000, unit_cost=20000, line_total=100000)
+        client = APIClient()
+        client.force_authenticate(staff)
+
+        customer_client = APIClient()
+        customer_client.force_authenticate(customer)
+        direct_update = customer_client.patch(f"/api/v1/orders/{order.id}/", {"status": "shipped"}, format="json")
+        self.assertEqual(direct_update.status_code, 405)
+
+        response = client.patch(f"/api/v1/orders/{order.id}/status/", {"status": "shipped"}, format="json")
+
+        self.assertEqual(response.status_code, 200, response.data)
+        level.refresh_from_db()
+        self.assertEqual(level.on_hand, 4)
+        self.assertEqual(level.reserved, 0)
+        self.assertEqual(StockMovement.objects.get().quantity_delta, -2)

@@ -1,0 +1,41 @@
+from django.contrib import admin
+from django.conf import settings
+from django.conf.urls.static import static
+from django.urls import include, path
+from rest_framework.routers import DefaultRouter
+from apps.catalog.api import CategoryViewSet, ProductViewSet
+from apps.accounting.api import AccountViewSet, JournalEntryViewSet, financial_report
+from apps.commerce.api import OrderViewSet
+from apps.content.api import BlogPostViewSet, ContentBlockViewSet, cms_media
+from apps.core.api import cms_summary, health
+from apps.fulfillment.api import DeliverySlotViewSet, ShipmentViewSet
+from apps.identity.api import cms_login, request_otp, verify_otp
+from apps.inventory.api import StockLevelViewSet, StockMovementViewSet
+
+router = DefaultRouter()
+router.register("categories", CategoryViewSet)
+router.register("products", ProductViewSet)
+router.register("articles", BlogPostViewSet)
+router.register("content-blocks", ContentBlockViewSet)
+router.register("orders", OrderViewSet, basename="order")
+router.register("stock-levels", StockLevelViewSet)
+router.register("stock-movements", StockMovementViewSet)
+router.register("shipments", ShipmentViewSet)
+router.register("delivery-slots", DeliverySlotViewSet)
+router.register("accounts", AccountViewSet)
+router.register("journal-entries", JournalEntryViewSet)
+
+urlpatterns = [
+    path("admin/", admin.site.urls),
+    path("api/v1/health/", health, name="health"),
+    path("api/v1/cms/summary/", cms_summary, name="cms-summary"),
+    path("api/v1/cms/reports/financial/", financial_report, name="financial-report"),
+    path("api/v1/auth/cms/login/", cms_login, name="cms-login"),
+    path("api/v1/cms/media/", cms_media, name="cms-media"),
+    path("api/v1/auth/otp/request/", request_otp, name="request-otp"),
+    path("api/v1/auth/otp/verify/", verify_otp, name="verify-otp"),
+    path("api/v1/", include(router.urls)),
+]
+
+if settings.DEBUG:
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

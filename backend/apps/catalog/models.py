@@ -1,0 +1,66 @@
+from django.core.validators import MinValueValidator
+from django.db import models
+from django.utils.text import slugify
+
+
+class Category(models.Model):
+    name = models.CharField(max_length=120)
+    icon_name = models.CharField(max_length=60, default="category", blank=True)
+    slug = models.SlugField(max_length=140, unique=True, blank=True)
+    parent = models.ForeignKey("self", on_delete=models.PROTECT, null=True, blank=True, related_name="children")
+    image_url = models.URLField(blank=True)
+    is_active = models.BooleanField(default=True)
+    sort_order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["sort_order", "name"]
+        verbose_name_plural = "categories"
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = slugify(self.name, allow_unicode=True)
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.name
+
+
+class Product(models.Model):
+    category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="products")
+    name = models.CharField(max_length=220)
+    brand = models.CharField(max_length=120, blank=True)
+    icon_name = models.CharField(max_length=60, default="inventory_2", blank=True)
+    slug = models.SlugField(max_length=240, unique=True, blank=True)
+    sku = models.CharField(max_length=80, unique=True)
+    description = models.TextField(blank=True)
+    image_url = models.URLField(blank=True)
+    price = models.PositiveBigIntegerField(validators=[MinValueValidator(0)])
+    cost_price = models.PositiveBigIntegerField(default=0, validators=[MinValueValidator(0)])
+    compare_at_price = models.PositiveBigIntegerField(null=True, blank=True)
+    specifications = models.JSONField(default=dict, blank=True)
+    unit = models.CharField(max_length=80, blank=True)
+    is_active = models.BooleanField(default=True)
+    is_featured = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = slugify(self.name, allow_unicode=True)
+        super().save(*args, **kwargs)
+
+    @property
+    def stock_quantity(self):
+        return sum(level.on_hand - level.reserved for level in self.stock_levels.all())
+
+    @property
+    def discount_percent(self):
+        if not self.compare_at_price or self.compare_at_price <= self.price:
+            return 0
+        return round((self.compare_at_price - self.price) * 100 / self.compare_at_price)
+
+    def __str__(self):
+        return self.name

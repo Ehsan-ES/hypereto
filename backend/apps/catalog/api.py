@@ -1,0 +1,70 @@
+from django.db import transaction
+from rest_framework import filters, viewsets
+from rest_framework.exceptions import ValidationError
+from rest_framework.response import Response
+from apps.inventory.models import StockLevel, StockMovement
+from .models import Category, Product
+from .serializers import CategorySerializer, ProductSerializer
+
+
+class CategoryViewSet(viewsets.ModelViewSet):
+    queryset = Category.objects.select_related("parent")
+    serializer_class = CategorySerializer
+    filter_backends = [filters.SearchFilter, filters.OrderingFilter]
+    search_fields = ["name"]
+    ordering_fields = ["name", "sort_order"]
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.request.user and self.request.user.is_staff:
+            return queryset
+        return queryset.filter(is_active=True)
+
+    def perform_create(self, serializer):
+        data = dict(serializer.validated_data)
+        if not data.get("parent"):
+            data.pop("parent", None)
+        serializer.save(**data)
+
+
+class ProductViewSet(viewsets.ModelViewSet):
+    queryset = Product.objects.select_related("category")
+    serializer_class = ProductSerializer
+    filter_backends = [filters.SearchFilter, filters.OrderingFilter]
+    search_fields = ["name", "description", "sku", "category__name"]
+    ordering_fields = ["price", "created_at", "name"]
+    filterset_fields = ["category", "is_featured"]
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.request.user and self.request.user.is_staff:
+            return queryset
+        return queryset.filter(is_active=True)
+
+    def update_stock_quantity(self, product, quantity):
+        if quantity is None:
+            StockLevel.objects.get_or_create(product=product, location_code="main")
+            return
+        target = int(quantity)
+        if target < 0:
+            raise ValidationError({"stock_quantity": "موجودی نمی‌تواند منفی باشد."})
+        level, _ = StockLevel.objects.select_for_update().get_or_create(product=product, location_code="main")
+        delta = target - level.on_hand
+        if target < level.reserved:
+            raise ValidationError({"stock_quantity": "موجودی نمی‌تواند از مقدار رزروشده کمتر باشد."})
+        if delta:
+            level.on_hand = target
+            level.save(update_fields=["on_hand", "updated_at"])
+            StockMovement.objects.create(product=product, kind=StockMovement.Kind.ADJUSTMENT, quantity_delta=delta, note="اصلاح موجودی از فرم محصول")
+
+    @transaction.atomic
+    def perform_create(self, serializer):
+        quantity = getattr(self.request, "data", {}).get("stock_quantity")
+        product = serializer.save()
+        self.update_stock_quantity(product, quantity)
+
+    @transaction.atomic
+    def perform_update(self, serializer):
+        quantity = getattr(self.request, "data", {}).get("stock_quantity")
+        product = serializer.save()
+        self.update_stock_quantity(product, quantity)

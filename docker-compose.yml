@@ -1,0 +1,33 @@
+services:
+  mariadb:
+    image: mariadb:11.4
+    environment:
+      MARIADB_DATABASE: hypereto
+      MARIADB_USER: hypereto
+      MARIADB_PASSWORD: hypereto-local
+      MARIADB_ROOT_PASSWORD: root-local-only
+    volumes:
+      - mariadb_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  api:
+    build: ./backend
+    environment:
+      DB_ENGINE: mariadb
+      DB_NAME: hypereto
+      DB_USER: hypereto
+      DB_PASSWORD: hypereto-local
+      DB_HOST: mariadb
+      DB_PORT: 3306
+      CORS_ALLOWED_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
+    ports:
+      - "8000:8000"
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    command: sh -c "python manage.py migrate && python manage.py runserver 0.0.0.0:8000"
+volumes:
+  mariadb_data:

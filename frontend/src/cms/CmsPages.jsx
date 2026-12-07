@@ -1,0 +1,241 @@
+import React, { useEffect, useState } from "react";
+import { API_BASE_URL } from "../cmsApi.js";
+import MaterialIcon from "../components/MaterialIcon.jsx";
+import "./operations.css";
+
+const Icon = ({ name }) => <MaterialIcon name={name} className="cms-icon" />;
+const schemas = {
+  products: { api: "products", title: "محصولات", fields: [["name", "نام محصول", "text", true], ["sku", "شناسهٔ SKU", "text", true], ["brand", "برند", "text"], ["category", "دسته‌بندی", "category", true], ["discount_mode", "روش تخفیف", "select_discount"], ["discount_percent", "درصد تخفیف", "number"], ["sale_price", "قیمت نهایی دستی", "number"], ["price", "قیمت فروش", "number", true], ["compare_at_price", "قیمت قبل تخفیف", "number"], ["cost_price", "بهای تمام‌شده (تومان)", "number"], ["unit", "وزن / حجم / واحد", "text"], ["icon_name", "آیکون Material", "text"], ["image_url", "تصویر محصول", "image"], ["description", "توضیحات", "textarea"], ["specifications", "مشخصات (هر ردیف: عنوان: مقدار)", "specifications"], ["is_active", "نمایش در سایت", "check"], ["is_featured", "محصول ویژه", "check"]] },
+  categories: { api: "categories", title: "دسته‌بندی‌ها", fields: [["name", "نام دسته", "text", true], ["slug", "نامک", "text"], ["parent", "دستهٔ مادر", "category"], ["icon_name", "آیکون Material", "text"], ["image_url", "تصویر", "image"], ["sort_order", "ترتیب", "number"], ["is_active", "نمایش در سایت", "check"]] },
+  articles: { api: "articles", title: "مقاله‌ها و وبلاگ", fields: [["title", "عنوان مقاله", "text", true], ["slug", "نامک", "text"], ["category", "دسته‌بندی", "text"], ["excerpt", "خلاصه", "textarea"], ["cover_image_url", "تصویر روی جلد", "image"], ["body", "متن مقاله", "longtext", true], ["is_published", "انتشار مقاله در سایت", "check"]] },
+};
+
+export const ProductsPage = (props) => <Resource kind="products" {...props} />;
+export const CategoriesPage = (props) => <Resource kind="categories" {...props} />;
+export const ArticlesPage = (props) => <Resource kind="articles" {...props} />;
+
+function Resource({ kind, items, categories, token, onSave, onDelete }) {
+  const safeCategories = Array.isArray(categories) ? categories : [];
+  const schema = schemas[kind];
+  const [query, setQuery] = useState("");
+  const [record, setRecord] = useState(null);
+  const [error, setError] = useState("");
+  const filtered = items.filter((item) => `${item.name || item.title} ${item.sku || ""}`.toLowerCase().includes(query.toLowerCase()));
+  const create = () => {
+    const values = Object.fromEntries(schema.fields.map(([key, , type]) => [key, type === "check" ? key === "is_active" : ""]));
+    if (kind === "products") values.category = safeCategories[0]?.id || "";
+    setRecord({ id: null, ...values });
+  };
+  const submit = async (form, id) => {
+    const payload = { ...form };
+    if (kind === "products") {
+      payload.category = Number(form.category);
+      payload.cost_price = Number(form.cost_price || 0);
+      try {
+        payload.specifications = Object.fromEntries(String(form.specifications || "").split("\n").map((line) => line.split(":")).filter((parts) => parts.length > 1 && parts[0].trim()).map(([key, ...value]) => [key.trim(), value.join(":").trim()]));
+      } catch { payload.specifications = {}; }
+      const oldPrice = Number(form.compare_at_price || form.price || 0);
+      if (form.discount_mode === "percent" && Number(form.discount_percent) > 0) {
+        payload.compare_at_price = oldPrice;
+        payload.price = Math.round(oldPrice * (100 - Number(form.discount_percent)) / 100);
+      } else if (form.discount_mode === "manual" && Number(form.sale_price) > 0) {
+        payload.price = Number(form.sale_price);
+        payload.compare_at_price = oldPrice > payload.price ? oldPrice : payload.price;
+      } else {
+        payload.price = Number(form.price || 0);
+        payload.compare_at_price = form.compare_at_price === "" ? null : Number(form.compare_at_price);
+      }
+      delete payload.discount_mode;
+      delete payload.discount_percent;
+      delete payload.sale_price;
+    }
+    if (kind === "categories") { payload.parent = form.parent ? Number(form.parent) : null; payload.sort_order = Number(form.sort_order || 0); }
+    if (kind === "articles") payload.published_at = form.is_published ? new Date().toISOString() : null;
+    try { await onSave(schema.api, payload, id); setRecord(null); setError(""); } catch (reason) { setError(reason.message); }
+  };
+  return <div className="cms-content"><header className="cms-page-heading"><div><h2>{schema.title}</h2><p>{items.length} مورد ثبت شده؛ وضعیت انتشار و فعال‌بودن را هم کنترل کن.</p></div><div className="cms-page-actions"><input className="cms-search-input" placeholder="جستجو…" value={query} onChange={(event) => setQuery(event.target.value)} /><button className="cms-primary" onClick={create}><Icon name="add" />افزودن</button></div></header>{error && <p className="cms-inline-error">{error}</p>}
+    <div className="cms-table-wrap"><table className="cms-table"><thead><tr>{kind === "products" ? <><th>نام</th><th>شناسه</th><th>دسته</th><th>قیمت</th><th>وضعیت</th></> : <><th>عنوان</th><th>دسته</th><th>انتشار</th></>}<th>عملیات</th></tr></thead><tbody>{filtered.map((item) => <tr key={item.id}>{kind === "products" ? <><td>{item.name}</td><td>{item.sku}</td><td>{item.category_name}</td><td>{Number(item.price).toLocaleString("fa-IR")} تومان</td><td>{item.is_active ? "فعال" : "غیرفعال"}</td></> : <><td>{item.name || item.title}</td><td>{item.category || "—"}</td><td>{kind === "articles" ? (item.is_published ? "منتشرشده" : "پیش‌نویس") : (item.is_active ? "فعال" : "غیرفعال")}</td></>}<td><button onClick={() => setRecord(item)} title="ویرایش"><Icon name="edit" /></button><button onClick={() => window.confirm("حذف شود؟") && onDelete(schema.api, item.id)} title="حذف"><Icon name="delete" /></button></td></tr>)}</tbody></table></div>
+    {record && <EditModal record={record} schema={schema} categories={safeCategories} token={token} onClose={() => setRecord(null)} onSave={submit} />}
+  </div>;
+}
+
+function EditModal({ record, schema, categories, token, onClose, onSave }) {
+  const [values, setValues] = useState(() => {
+    const initial = {};
+    schema.fields.forEach(([key, , type]) => { initial[key] = record[key] ?? (type === "check" ? key === "is_active" : ""); });
+    if (schema.api === "products") {
+      initial.category = record.category || categories[0]?.id || "";
+      initial.discount_mode = record.id && Number(record.compare_at_price) > Number(record.price) ? "percent" : "none";
+      initial.discount_percent = record.id && Number(record.compare_at_price) > Number(record.price) ? Math.round((Number(record.compare_at_price) - Number(record.price)) * 100 / Number(record.compare_at_price)) : "";
+      initial.sale_price = record.price ?? "";
+      initial.specifications = Object.entries(record.specifications || {}).map(([key, value]) => `${key}: ${value}`).join("\n");
+    }
+    return initial;
+  });
+  const [error, setError] = useState("");
+  const set = (key, value) => setValues((old) => ({ ...old, [key]: value }));
+  const submit = async (event) => { event.preventDefault(); setError(""); try { await onSave(values, record.id); } catch (reason) { setError(reason.message); } };
+  return <div className="cms-modal-shade" onClick={onClose}><form className="cms-modal" onSubmit={submit} onClick={(event) => event.stopPropagation()}><header><h2>{record.id ? "ویرایش" : "افزودن"} {schema.title}</h2><button type="button" onClick={onClose}><Icon name="close" /></button></header><section className="cms-modal-fields">{schema.fields.map(([key, label, type, required]) => <EditorField key={key} fieldKey={key} label={label} type={type} required={required} value={values[key]} categories={categories} token={token} onChange={(value) => set(key, value)} />)}</section>{error && <p className="cms-inline-error">{error}</p>}<footer><button type="button" onClick={onClose}>انصراف</button><button className="cms-primary">ذخیرهٔ تغییرات</button></footer></form></div>;
+}
+
+function EditorField({ fieldKey, label, type, required, value, categories, token, onChange }) {
+  if (type === "check") return <label className="cms-check"><input type="checkbox" checked={Boolean(value)} onChange={(event) => onChange(event.target.checked)} />{label}</label>;
+  if (type === "select_discount") return <label className="cms-field"><span>{label}</span><select value={value || "none"} onChange={(event) => onChange(event.target.value)}><option value="none">بدون تخفیف</option><option value="percent">درصد تخفیف</option><option value="manual">قیمت نهایی دستی</option></select></label>;
+  if (type === "textarea" || type === "longtext" || type === "specifications") return <label className="cms-field wide"><span>{label}</span><textarea rows={type === "longtext" ? 9 : type === "specifications" ? 6 : 4} required={required} value={value || ""} onChange={(event) => onChange(event.target.value)} placeholder={type === "specifications" ? "مثال:\nترکیبات: شیر تازه\nماندگاری: ۵ روز" : ""} /></label>;
+  if (type === "image") return <ImageField label={label} value={value} token={token} onChange={onChange} />;
+  if (type === "category") { const categoryOptions = Array.isArray(categories) ? categories : []; return <label className="cms-field"><span>{label}</span><select value={value || ""} onChange={(event) => onChange(event.target.value)}><option value="">بدون دسته</option>{categoryOptions.map((category) => <option value={category.id} key={category.id}>{category.name}</option>)}</select></label>; }
+  return <label className="cms-field"><span>{label}</span><input type={type === "number" ? "number" : "text"} required={required} value={value ?? ""} onChange={(event) => onChange(event.target.value)} /></label>;
+}
+
+function ImageField({ label, value, token, onChange }) {
+  const [error, setError] = useState("");
+  const upload = async (event) => {
+    const file = event.target.files?.[0]; event.target.value = ""; if (!file) return;
+    const form = new FormData(); form.append("file", file);
+    try { const response = await fetch(`${API_BASE_URL}/cms/media/`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form }); const result = await response.json(); if (!response.ok) throw new Error(result.detail || "آپلود ناموفق بود."); onChange(result.url); }
+    catch (reason) { setError(reason.message); }
+  };
+  return <label className="cms-field"><span>{label}</span><input value={value || ""} onChange={(event) => onChange(event.target.value)} placeholder="URL تصویر" /><input type="file" accept="image/*" onChange={upload} />{error && <small>{error}</small>}{value && <img className="cms-image-preview" src={value} alt="پیش‌نمایش" />}</label>;
+}
+
+function ActionButtons({ edit, remove }) { return <span><button onClick={edit} title="ویرایش"><Icon name="edit" /></button><button onClick={() => window.confirm("حذف شود؟") && remove()} title="حذف"><Icon name="delete" /></button></span>; }
+
+export function OrdersPage({ items, token, onRefresh }) {
+  const [statuses, setStatuses] = useState({}); const [error, setError] = useState("");
+  const labels = { pending: "در انتظار", paid: "پرداخت‌شده", processing: "در حال آماده‌سازی", shipped: "ارسال‌شده", delivered: "تحویل‌شده", cancelled: "لغوشده", refunded: "مرجوع‌شده" };
+  const changeStatus = async (item) => { setError(""); try { await cmsRequest(token, `orders/${item.id}/status/`, { method: "PATCH", body: JSON.stringify({ status: statuses[item.id] || item.status }) }); await onRefresh(); } catch (reason) { setError(reason.message); } };
+  return <div className="cms-content"><header className="cms-page-heading"><div><h2>سفارش‌ها</h2><p>با تغییر وضعیت، موجودی رزروشده آزاد یا هنگام ارسال از انبار کسر می‌شود.</p></div></header>{error && <p className="cms-inline-error">{error}</p>}{items.length ? <div className="cms-table-wrap"><table className="cms-table"><thead><tr><th>شماره</th><th>مشتری</th><th>وضعیت فعلی</th><th>مبلغ</th><th>تاریخ</th><th>به‌روزرسانی</th></tr></thead><tbody>{items.map((item) => <tr key={item.id}><td>#{item.id}</td><td>{item.customer || "—"}</td><td>{labels[item.status] || item.status}</td><td>{Number(item.total).toLocaleString("fa-IR")} تومان</td><td>{new Date(item.created_at).toLocaleDateString("fa-IR")}</td><td><div className="cms-order-status"><select value={statuses[item.id] || item.status} onChange={(event) => setStatuses({ ...statuses, [item.id]: event.target.value })}>{Object.entries(labels).map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select><button className="cms-outline" onClick={() => changeStatus(item)}>ثبت</button></div></td></tr>)}</tbody></table></div> : <p className="cms-empty">هنوز سفارشی در دیتابیس ثبت نشده است.</p>}</div>;
+}
+
+const money = (value) => `${Number(value || 0).toLocaleString("fa-IR")} تومان`;
+async function cmsRequest(token, path, options = {}) {
+  const headers = { Authorization: `Bearer ${token}`, ...(options.headers || {}) };
+  if (options.body) headers["Content-Type"] = "application/json";
+  const response = await fetch(`${API_BASE_URL}/${path}`, { ...options, headers });
+  let result = {};
+  try { result = await response.json(); } catch { result = {}; }
+  if (!response.ok) throw new Error(result.detail || Object.values(result).flat().join(" ") || "درخواست ناموفق بود.");
+  return result;
+}
+
+export function InventoryPage({ products, stockLevels, movements, onRefresh }) {
+  const [values, setValues] = useState({ product: "", quantity_delta: "", kind: "adjustment", location_code: "main", reference: "", note: "" });
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [saving, setSaving] = useState(false);
+  const productsById = Object.fromEntries(products.map((product) => [product.id, product]));
+  const inventoryValue = stockLevels.reduce((sum, level) => sum + Number(level.on_hand || 0) * Number(productsById[level.product]?.cost_price || 0), 0);
+  const lowStock = stockLevels.filter((level) => Number(level.on_hand) - Number(level.reserved) <= Number(level.reorder_point));
+  const update = (key, value) => setValues((old) => ({ ...old, [key]: value }));
+  const submit = async (event) => {
+    event.preventDefault(); setError(""); setSuccess(""); setSaving(true);
+    try {
+      await cmsRequest(sessionStorage.getItem("hypereto_cms_access"), "stock-levels/adjust/", { method: "POST", body: JSON.stringify({ ...values, product: Number(values.product), quantity_delta: Number(values.quantity_delta) }) });
+      setSuccess("موجودی و گردش انبار با موفقیت ثبت شد."); setValues((old) => ({ ...old, quantity_delta: "", reference: "", note: "" })); await onRefresh();
+    } catch (reason) { setError(reason.message); } finally { setSaving(false); }
+  };
+  return <div className="cms-content">
+    <header className="cms-page-heading"><div><h2>انبارداری و گردش کالا</h2><p>اصلاح موجودی به‌صورت تراکنشی انجام می‌شود و در دفتر گردش ثبت خواهد شد.</p></div></header>
+    <div className="cms-stats"><div><small>ارزش تقریبی موجودی</small><b>{money(inventoryValue)}</b></div><div><small>اقلام زیر نقطهٔ سفارش</small><b>{lowStock.length.toLocaleString("fa-IR")}</b></div><div><small>تعداد محل/ردیف انبار</small><b>{stockLevels.length.toLocaleString("fa-IR")}</b></div></div>
+    <form className="cms-box cms-operations-form" onSubmit={submit}><header><div><h2>ثبت ورود، خروج یا اصلاح</h2><p>مقدار مثبت برای افزایش و مقدار منفی برای کاهش موجودی است.</p></div></header>
+      <div className="cms-home-fields"><label className="cms-field"><span>محصول</span><select required value={values.product} onChange={(event) => update("product", event.target.value)}><option value="">انتخاب محصول</option>{products.map((item) => <option key={item.id} value={item.id}>{item.name} — {item.sku}</option>)}</select></label>
+        <label className="cms-field"><span>مقدار تغییر (+ / -)</span><input required type="number" step="1" value={values.quantity_delta} onChange={(event) => update("quantity_delta", event.target.value)} /></label>
+        <label className="cms-field"><span>نوع گردش</span><select value={values.kind} onChange={(event) => update("kind", event.target.value)}><option value="adjustment">اصلاح موجودی</option><option value="receipt">رسید کالا</option><option value="return">مرجوعی</option><option value="sale">فروش</option><option value="transfer">انتقال</option></select></label>
+        <label className="cms-field"><span>کد انبار / محل</span><input value={values.location_code} onChange={(event) => update("location_code", event.target.value)} /></label>
+        <label className="cms-field"><span>شماره مرجع</span><input value={values.reference} onChange={(event) => update("reference", event.target.value)} /></label>
+        <label className="cms-field"><span>یادداشت</span><input value={values.note} onChange={(event) => update("note", event.target.value)} /></label></div>
+      {error && <p className="cms-inline-error">{error}</p>}{success && <p className="cms-inline-success">{success}</p>}<button className="cms-primary" disabled={saving || !products.length}>{saving ? "در حال ثبت…" : "ثبت گردش انبار"}</button>
+    </form>
+    <section className="cms-box"><header><div><h2>موجودی فعلی</h2><p>ارزش تقریبی بر اساس بهای تمام‌شدهٔ ثبت‌شده برای کالا محاسبه می‌شود.</p></div></header><div className="cms-table-wrap"><table className="cms-table"><thead><tr><th>محصول</th><th>انبار</th><th>موجودی</th><th>رزرو</th><th>قابل فروش</th><th>نقطه سفارش</th><th>ارزش موجودی</th></tr></thead><tbody>{stockLevels.map((level) => { const available = Number(level.on_hand) - Number(level.reserved); const product = productsById[level.product] || {}; return <tr key={level.id}><td>{level.product_name || product.name}</td><td>{level.location_code}</td><td>{Number(level.on_hand).toLocaleString("fa-IR")}</td><td>{Number(level.reserved).toLocaleString("fa-IR")}</td><td className={available <= Number(level.reorder_point) ? "cms-stock-low" : ""}>{available.toLocaleString("fa-IR")}</td><td>{Number(level.reorder_point).toLocaleString("fa-IR")}</td><td>{money(Number(level.on_hand) * Number(product.cost_price || 0))}</td></tr>; })}</tbody></table>{!stockLevels.length && <p className="cms-empty">هنوز ردیف انباری ثبت نشده است.</p>}</div></section>
+    <section className="cms-box"><header><div><h2>دفتر گردش انبار</h2><p>تاریخچهٔ تغییرات ثبت‌شده برای پیگیری و تطبیق موجودی.</p></div></header><div className="cms-table-wrap"><table className="cms-table"><thead><tr><th>تاریخ</th><th>محصول</th><th>نوع</th><th>تغییر</th><th>مرجع</th><th>یادداشت</th></tr></thead><tbody>{movements.slice(0, 100).map((item) => <tr key={item.id}><td>{new Date(item.created_at).toLocaleString("fa-IR")}</td><td>{item.product_name}</td><td>{item.kind}</td><td className={Number(item.quantity_delta) < 0 ? "cms-stock-low" : ""}>{Number(item.quantity_delta) > 0 ? "+" : ""}{Number(item.quantity_delta).toLocaleString("fa-IR")}</td><td>{item.reference || "—"}</td><td>{item.note || "—"}</td></tr>)}</tbody></table>{!movements.length && <p className="cms-empty">گردشی ثبت نشده است.</p>}</div></section>
+  </div>;
+}
+
+export function AccountingPage({ accounts, journals, report, token, onRefresh }) {
+  const today = new Date().toISOString().slice(0, 10);
+  const [startDate, setStartDate] = useState(`${today.slice(0, 7)}-01`);
+  const [endDate, setEndDate] = useState(today);
+  const [currentReport, setCurrentReport] = useState(report || {});
+  const [account, setAccount] = useState({ code: "", name: "", kind: "expense" });
+  const [entry, setEntry] = useState({ description: "", lines: [{ account: "", debit: "", credit: "" }, { account: "", debit: "", credit: "" }] });
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [saving, setSaving] = useState(false);
+  React.useEffect(() => setCurrentReport(report || {}), [report]);
+  const queryReport = async (event) => {
+    event.preventDefault(); setError("");
+    try { const params = new URLSearchParams({ start_date: startDate, end_date: endDate }); setCurrentReport(await cmsRequest(token, `cms/reports/financial/?${params}`)); }
+    catch (reason) { setError(reason.message); }
+  };
+  const createAccount = async (event) => {
+    event.preventDefault(); setError(""); setSuccess(""); setSaving(true);
+    try { await cmsRequest(token, "accounts/", { method: "POST", body: JSON.stringify(account) }); setAccount({ code: "", name: "", kind: "expense" }); setSuccess("سرفصل حساب ثبت شد."); await onRefresh(); }
+    catch (reason) { setError(reason.message); } finally { setSaving(false); }
+  };
+  const updateLine = (index, key, value) => setEntry((old) => ({ ...old, lines: old.lines.map((line, lineIndex) => lineIndex === index ? { ...line, [key]: value, ...(key === "debit" && value ? { credit: "" } : {}), ...(key === "credit" && value ? { debit: "" } : {}) } : line) }));
+  const createEntry = async (event) => {
+    event.preventDefault(); setError(""); setSuccess("");
+    const lines = entry.lines.filter((line) => line.account && (Number(line.debit) > 0 || Number(line.credit) > 0)).map((line) => ({ account: Number(line.account), debit: Number(line.debit || 0), credit: Number(line.credit || 0), memo: "" }));
+    const debits = lines.reduce((sum, line) => sum + line.debit, 0); const credits = lines.reduce((sum, line) => sum + line.credit, 0);
+    if (lines.length < 2 || !debits || debits !== credits) { setError("سند باید حداقل دو ردیف داشته باشد و جمع بدهکار و بستانکار آن برابر و غیرصفر باشد."); return; }
+    setSaving(true);
+    try { await cmsRequest(token, "journal-entries/", { method: "POST", body: JSON.stringify({ reference: `CMS-${Date.now()}`, description: entry.description, is_posted: true, posted_at: new Date().toISOString(), lines }) }); setEntry({ description: "", lines: [{ account: "", debit: "", credit: "" }, { account: "", debit: "", credit: "" }] }); setSuccess("سند حسابداری ثبت و قطعی شد."); await onRefresh(); }
+    catch (reason) { setError(reason.message); } finally { setSaving(false); }
+  };
+  const accountKindLabels = { asset: "دارایی", liability: "بدهی", equity: "حقوق مالکانه", revenue: "درآمد", expense: "هزینه" };
+  return <div className="cms-content">
+    <header className="cms-page-heading"><div><h2>حسابداری و گزارش مالی</h2><p>گزارش سود و زیان بر مبنای سندهای حسابداری قطعی‌شده محاسبه می‌شود.</p></div></header>
+    <section className="cms-box"><header><div><h2>گزارش سود و زیان</h2><p>بازهٔ گزارش را انتخاب کن؛ فقط سندهای ثبت‌شده در محاسبه هستند.</p></div></header><form className="cms-report-filter" onSubmit={queryReport}><label className="cms-field"><span>از تاریخ</span><input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} /></label><label className="cms-field"><span>تا تاریخ</span><input type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} /></label><button className="cms-primary">تهیه گزارش</button></form><div className="cms-stats cms-financial-stats"><div><small>درآمد ثبت‌شده در دفتر</small><b>{money(currentReport.revenue)}</b></div><div><small>هزینه ثبت‌شده در دفتر</small><b>{money(currentReport.expenses)}</b></div><div><small>سود / زیان خالص دفتری</small><b className={Number(currentReport.net_profit) < 0 ? "cms-stock-low" : ""}>{money(currentReport.net_profit)}</b></div></div><div className="cms-report-columns"><ReportAccounts title="تفکیک درآمد" rows={currentReport.revenue_accounts || []} /><ReportAccounts title="تفکیک هزینه" rows={currentReport.expense_accounts || []} /></div><section className="cms-order-margin"><h3>فروش و سود ناخالص سفارش‌ها</h3><p>فقط سفارش‌های پرداخت‌شده، در حال آماده‌سازی، ارسال‌شده یا تحویل‌شده؛ این شاخص عملیاتی جدا از سود خالص دفتر است.</p><div className="cms-stats cms-financial-stats"><div><small>تعداد سفارش معتبر</small><b>{Number(currentReport.completed_orders || 0).toLocaleString("fa-IR")}</b></div><div><small>فروش اقلام</small><b>{money(currentReport.order_sales)}</b></div><div><small>بهای تمام‌شده اقلام</small><b>{money(currentReport.order_cost)}</b></div><div><small>سود ناخالص اقلام</small><b>{money(currentReport.order_gross_profit)}</b></div></div></section></section>
+    {error && <p className="cms-inline-error">{error}</p>}{success && <p className="cms-inline-success">{success}</p>}
+    <form className="cms-box cms-operations-form" onSubmit={createAccount}><header><div><h2>افزودن سرفصل حساب</h2><p>برای ثبت سند، ابتدا حساب‌های درآمد، هزینه یا ترازنامه را تعریف کن.</p></div></header><div className="cms-home-fields"><label className="cms-field"><span>کد حساب</span><input required value={account.code} onChange={(event) => setAccount({ ...account, code: event.target.value })} /></label><label className="cms-field"><span>نام حساب</span><input required value={account.name} onChange={(event) => setAccount({ ...account, name: event.target.value })} /></label><label className="cms-field"><span>ماهیت</span><select value={account.kind} onChange={(event) => setAccount({ ...account, kind: event.target.value })}>{Object.entries(accountKindLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label></div><button className="cms-primary" disabled={saving}>ثبت سرفصل</button></form>
+    <form className="cms-box cms-operations-form" onSubmit={createEntry}><header><div><h2>ثبت سند حسابداری</h2><p>سند فقط در صورت توازن کامل ثبت قطعی می‌شود؛ سند قطعی قابل ویرایش یا حذف نیست.</p></div></header><label className="cms-field"><span>شرح سند</span><input required value={entry.description} onChange={(event) => setEntry({ ...entry, description: event.target.value })} /></label><div className="cms-journal-lines">{entry.lines.map((line, index) => <div className="cms-journal-line" key={index}><label className="cms-field"><span>حساب</span><select required value={line.account} onChange={(event) => updateLine(index, "account", event.target.value)}><option value="">انتخاب حساب</option>{accounts.map((item) => <option key={item.id} value={item.id}>{item.code} — {item.name}</option>)}</select></label><label className="cms-field"><span>بدهکار</span><input min="0" type="number" value={line.debit} onChange={(event) => updateLine(index, "debit", event.target.value)} /></label><label className="cms-field"><span>بستانکار</span><input min="0" type="number" value={line.credit} onChange={(event) => updateLine(index, "credit", event.target.value)} /></label></div>)}</div><div className="cms-operation-actions"><button type="button" className="cms-outline" onClick={() => setEntry((old) => ({ ...old, lines: [...old.lines, { account: "", debit: "", credit: "" }] }))}>افزودن ردیف</button><button className="cms-primary" disabled={saving || accounts.length < 2}>{saving ? "در حال ثبت…" : "ثبت قطعی سند"}</button></div></form>
+    <section className="cms-box"><header><div><h2>دفتر حساب‌ها</h2></div></header><div className="cms-table-wrap"><table className="cms-table"><thead><tr><th>کد</th><th>عنوان</th><th>ماهیت</th><th>وضعیت</th></tr></thead><tbody>{accounts.map((item) => <tr key={item.id}><td>{item.code}</td><td>{item.name}</td><td>{accountKindLabels[item.kind] || item.kind}</td><td>{item.is_active ? "فعال" : "غیرفعال"}</td></tr>)}</tbody></table></div></section>
+    <section className="cms-box"><header><div><h2>دفتر اسناد ثبت‌شده</h2></div></header><div className="cms-table-wrap"><table className="cms-table"><thead><tr><th>مرجع</th><th>شرح</th><th>تاریخ ثبت</th><th>ردیف</th><th>وضعیت</th></tr></thead><tbody>{journals.map((item) => <tr key={item.id}><td>{item.reference}</td><td>{item.description}</td><td>{item.posted_at ? new Date(item.posted_at).toLocaleDateString("fa-IR") : "پیش‌نویس"}</td><td>{item.lines?.length || 0}</td><td>{item.is_posted ? "قطعی" : "پیش‌نویس"}</td></tr>)}</tbody></table>{!journals.length && <p className="cms-empty">سندی ثبت نشده است.</p>}</div></section>
+  </div>;
+}
+
+function ReportAccounts({ title, rows }) { return <section><h3>{title}</h3>{rows.length ? <div className="cms-table-wrap"><table className="cms-table"><thead><tr><th>کد حساب</th><th>عنوان</th><th>مبلغ</th></tr></thead><tbody>{rows.map((row) => <tr key={row.account_id}><td>{row.code}</td><td>{row.name}</td><td>{money(row.amount)}</td></tr>)}</tbody></table></div> : <p className="cms-empty">داده‌ای برای این بازه ثبت نشده است.</p>}</section>; }
+
+export function MediaPage({ items, token, onRefresh }) {
+  const [error, setError] = useState("");
+  const upload = async (event) => {
+    const file = event.target.files?.[0]; event.target.value = ""; if (!file) return;
+    const form = new FormData(); form.append("file", file);
+    try { const response = await fetch(`${API_BASE_URL}/cms/media/`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form }); const result = await response.json(); if (!response.ok) throw new Error(result.detail || "آپلود ناموفق بود."); await onRefresh(); }
+    catch (reason) { setError(reason.message); }
+  };
+  return <div className="cms-content"><header className="cms-page-heading"><div><h2>کتابخانهٔ رسانه</h2><p>تصویرهای سایت را اینجا بارگذاری کن.</p></div><label className="cms-primary cms-file-button">آپلود تصویر<input type="file" accept="image/*" onChange={upload} /></label></header>{error && <p className="cms-inline-error">{error}</p>}<div className="cms-media-grid">{items.map((item) => <article key={item.name}><img src={item.url} alt={item.name} /><small>{item.name}</small></article>)}</div></div>;
+}
+
+export function HomePage({ block, products, token, onSave }) { return <HomeEditor block={block} products={products} token={token} onSave={onSave} />; }
+function HomeEditor({ block, products, token, onSave }) {
+  const [content, setContent] = useState({ ...(block?.content || {}) });
+  const [tab, setTab] = useState("heroSlides");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  useEffect(() => setContent({ ...(block?.content || {}) }), [block]);
+  const update = (key, value) => setContent((old) => ({ ...old, [key]: value }));
+  const updateItem = (key, index, field, value) => update(key, content[key].map((item, i) => i === index ? { ...item, [field]: value } : item));
+  const save = async () => { setError(""); setSaving(true); try { await onSave(content, block?.id); } catch (reason) { setError(reason.message); } finally { setSaving(false); } };
+  const tabs = [["heroSlides", "بنرهای اصلی"], ["stories", "استوری‌ها"], ["benefits", "مزایا"], ["navItems", "نوار ناوبری"], ["offers", "پیشنهادها و تایمرها"], ["theme", "رنگ‌بندی"]];
+  return <div className="cms-content"><header className="cms-page-heading"><div><h2>ویرایش صفحهٔ اصلی</h2><p>تغییرها را با فرم ذخیره کن؛ نیازی به JSON نیست.</p></div><button className="cms-primary" disabled={!block || saving} onClick={save}>{saving ? "ذخیره…" : "ذخیرهٔ صفحه"}</button></header>{!block && <p className="cms-inline-error">تنظیمات صفحه پیدا نشد؛ migration دیتابیس را اجرا کن.</p>}{error && <p className="cms-inline-error">{error}</p>}<div className="cms-home-layout"><nav>{tabs.map(([key, label]) => <button className={tab === key ? "active" : ""} key={key} onClick={() => setTab(key)}>{label}</button>)}</nav><section className="cms-home-panel">
+    {tab === "heroSlides" && <HomeCollection title="بنرهای اصلی" items={content.heroSlides || []} add={() => update("heroSlides", [...(content.heroSlides || []), { title: "عنوان تازه", desc: "توضیح", tag: "پیشنهاد", button: "دیدن محصولات", image: "", bg: "hero-peach" }])} remove={(i) => update("heroSlides", content.heroSlides.filter((_, n) => n !== i))}>{(item, i) => <><HomeInput label="عنوان" value={item.title} set={(v) => updateItem("heroSlides", i, "title", v)} /><HomeInput label="توضیح" value={item.desc} set={(v) => updateItem("heroSlides", i, "desc", v)} /><HomeInput label="برچسب" value={item.tag} set={(v) => updateItem("heroSlides", i, "tag", v)} /><HomeInput label="متن دکمه" value={item.button} set={(v) => updateItem("heroSlides", i, "button", v)} /><HomeInput label="کلاس رنگ پس‌زمینه" value={item.bg} set={(v) => updateItem("heroSlides", i, "bg", v)} /><HomeImage label="تصویر" token={token} value={item.image} set={(v) => updateItem("heroSlides", i, "image", v)} /></>}</HomeCollection>}
+    {tab === "stories" && <StoriesEditor stories={content.stories || []} setStories={(stories) => update("stories", stories)} token={token} />}
+    {tab === "benefits" && <HomeCollection title="مزیت‌های فروشگاه" items={content.benefits || []} add={() => update("benefits", [...(content.benefits || []), { icon: "verified", title: "مزیت جدید", desc: "توضیح", color: "#e63946" }])} remove={(i) => update("benefits", content.benefits.filter((_, n) => n !== i))}>{(item, i) => <><HomeInput label="عنوان" value={item.title} set={(v) => updateItem("benefits", i, "title", v)} /><HomeInput label="توضیح" value={item.desc} set={(v) => updateItem("benefits", i, "desc", v)} /><HomeInput label="آیکون Material" value={item.icon} set={(v) => updateItem("benefits", i, "icon", v)} /><HomeColor label="رنگ" value={item.color} set={(v) => updateItem("benefits", i, "color", v)} /></>}</HomeCollection>}
+    {tab === "navItems" && <HomeCollection title="لینک‌های navbar" items={content.navItems || []} add={() => update("navItems", [...(content.navItems || []), { label: "لینک تازه", icon: "link", route: "home", color: "#e63946" }])} remove={(i) => update("navItems", content.navItems.filter((_, n) => n !== i))}>{(item, i) => <><HomeInput label="عنوان" value={item.label} set={(v) => updateItem("navItems", i, "label", v)} /><HomeInput label="آیکون Material" value={item.icon} set={(v) => updateItem("navItems", i, "icon", v)} /><HomeInput label="مسیر" value={item.route} set={(v) => updateItem("navItems", i, "route", v)} /><HomeColor label="رنگ" value={item.color} set={(v) => updateItem("navItems", i, "color", v)} /></>}</HomeCollection>}
+    {tab === "offers" && <OfferEditor content={content} products={products} update={update} />}
+    {tab === "theme" && <ThemeEditor value={content.theme || {}} set={(v) => update("theme", v)} />}
+  </section></div></div>;
+}
+function HomeCollection({ title, items, add, remove, children }) { return <><header className="cms-editor-heading"><h2>{title}</h2><button className="cms-outline" onClick={add}>افزودن</button></header>{items.map((item, i) => <article className="cms-home-item" key={i}><header><b>{item.label || item.title || `مورد ${i + 1}`}</b><button className="danger" onClick={() => remove(i)}>حذف</button></header><div className="cms-home-fields">{children(item, i)}</div></article>)}</>; }
+function StoriesEditor({ stories, setStories, token }) {
+  const safeStories = Array.isArray(stories) ? stories : [];
+  const updateStory = (storyIndex, field, value) => setStories(safeStories.map((story, index) => index === storyIndex ? { ...story, [field]: value } : story));
+  const updateSlide = (storyIndex, slideIndex, field, value) => setStories(safeStories.map((story, index) => index === storyIndex ? { ...story, slides: (Array.isArray(story.slides) ? story.slides : []).map((slide, innerIndex) => innerIndex === slideIndex ? { ...slide, [field]: value } : slide) } : story));
+  return <section><header className="cms-editor-heading"><h2>استوری‌ها</h2><button className="cms-outline" onClick={() => setStories([...safeStories, { label: "استوری جدید", slides: [{ headline: "تیتر", caption: "توضیح", image: "" }] }])}>افزودن استوری</button></header>{safeStories.map((story, storyIndex) => <article className="cms-home-item" key={storyIndex}><header><b>{story.label || `استوری ${storyIndex + 1}`}</b><button className="danger" onClick={() => setStories(safeStories.filter((_, index) => index !== storyIndex))}>حذف استوری</button></header><HomeInput label="نام استوری" value={story.label} set={(value) => updateStory(storyIndex, "label", value)} />{(Array.isArray(story.slides) ? story.slides : []).map((slide, slideIndex) => <div className="cms-nested-slide" key={slideIndex}><b>اسلاید {slideIndex + 1}</b><HomeInput label="تیتر" value={slide.headline} set={(value) => updateSlide(storyIndex, slideIndex, "headline", value)} /><HomeInput label="متن" value={slide.caption} set={(value) => updateSlide(storyIndex, slideIndex, "caption", value)} /><HomeImage label="تصویر اسلاید" token={token} value={slide.image} set={(value) => updateSlide(storyIndex, slideIndex, "image", value)} /><button className="danger" onClick={() => updateStory(storyIndex, "slides", (Array.isArray(story.slides) ? story.slides : []).filter((_, index) => index !== slideIndex))}>حذف اسلاید</button></div>)}<button className="cms-outline" onClick={() => updateStory(storyIndex, "slides", [...(Array.isArray(story.slides) ? story.slides : []), { headline: "تیتر تازه", caption: "توضیح کوتاه", image: "" }])}>افزودن اسلاید</button></article>)}</section>;
+}
+function HomeInput({ label, value, set }) { return <label className="cms-field"><span>{label}</span><input value={value || ""} onChange={(event) => set(event.target.value)} /></label>; }
+function HomeImage({ label, token, value, set }) { const upload = async (event) => { const file = event.target.files?.[0]; if (!file) return; const body = new FormData(); body.append("file", file); const response = await fetch(`${API_BASE_URL}/cms/media/`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body }); const result = await response.json(); if (response.ok) set(result.url); }; return <label className="cms-field"><span>{label}</span><input value={value || ""} onChange={(event) => set(event.target.value)} placeholder="URL تصویر یا بارگذاری" /><input type="file" accept="image/*" onChange={upload} /></label>; }
+function HomeColor({ label, value, set }) { return <label className="cms-field"><span>{label}</span><input type="color" value={value || "#e63946"} onChange={(event) => set(event.target.value)} /></label>; }
+function OfferEditor({ content, products, update }) { const timers = content.timers || {}; const ids = (content.dealProductIds || []).map(Number); return <div><h2>پیشنهادها و تایمرها</h2><label className="cms-field"><span>پیشنهاد لحظه‌ای</span><select value={content.flashProductId || ""} onChange={(event) => update("flashProductId", Number(event.target.value))}>{products.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label><div className="cms-product-select"><b>نوار شگفت‌انگیز</b>{products.map((item) => <label key={item.id}><input type="checkbox" checked={ids.includes(Number(item.id))} onChange={() => update("dealProductIds", ids.includes(Number(item.id)) ? ids.filter((id) => id !== Number(item.id)) : [...ids, Number(item.id)])} />{item.name}</label>)}</div><div className="cms-home-fields">{[["heroSeconds", "مدت هر Hero"], ["dealSeconds", "چرخش پیشنهاد"], ["flashSeconds", "تایمر لحظه‌ای"], ["railSeconds", "تایمر شگفت‌انگیز"], ["featuredSeconds", "تایمر پیشنهاد ویژه"]].map(([key, label]) => <HomeInput key={key} label={`${label} (ثانیه)`} value={timers[key]} set={(value) => update("timers", { ...timers, [key]: Number(value) || 1 })} />)}</div></div>; }
+function ThemeEditor({ value, set }) { const labels = { primary: "قرمز اصلی", yellow: "زرد", orange: "نارنجی", pink: "صورتی", lilac: "یاسی", gold: "طلایی" }; return <div className="cms-theme-grid">{Object.entries(labels).map(([key, label]) => <label className="cms-field" key={key}><span>{label}</span><input type="color" value={value[key] || "#e63946"} onChange={(event) => set({ ...value, [key]: event.target.value })} /></label>)}</div>; }

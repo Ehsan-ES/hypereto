@@ -1,0 +1,110 @@
+import {
+  blogs as fallbackBlogs,
+  categories as fallbackCategories,
+  products as fallbackProducts,
+} from "./data.js";
+
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000/api/v1";
+const categoryIcons = {
+  "میوه و سبزیجات": "nutrition",
+  "لبنیات": "water_drop",
+  "خواربار": "grocery",
+  "آرایشی و بهداشتی": "spa",
+  "تنقلات": "cookie",
+  "نوشیدنی": "local_cafe",
+};
+
+async function getList(path) {
+  const response = await fetch(`${API_BASE_URL}/${path}`);
+  if (!response.ok) throw new Error(`CMS API returned ${response.status}`);
+  const payload = await response.json();
+  return Array.isArray(payload) ? payload : payload.results || [];
+}
+
+export function normalizeProduct(item, index = 0) {
+  const fallback = fallbackProducts[index % fallbackProducts.length];
+  const price = Number(item.price || 0);
+  const oldPrice = Number(item.compare_at_price || item.old_price || price);
+  return {
+    ...fallback,
+    id: item.id,
+    title: item.name,
+    category: item.category_name || item.category || fallback.category,
+    price,
+    oldPrice,
+    discount: Number(item.discount_percent ?? (oldPrice > price ? Math.round((oldPrice - price) * 100 / oldPrice) : 0)),
+    unit: item.unit || fallback.unit,
+    image: item.image_url || fallback.image,
+    description: item.description || "",
+    specifications: item.specifications && typeof item.specifications === "object" ? item.specifications : {},
+    sku: item.sku || "",
+    iconName: item.icon_name || "inventory_2",
+    brand: item.brand || fallback.brand || "هایپرتو",
+    stockQuantity: Number(item.stock_quantity ?? fallback.stockQuantity ?? 0),
+    badge: item.is_featured ? "پیشنهاد ویژه" : fallback.badge,
+  };
+}
+
+export async function fetchCmsProduct(id) {
+  const response = await fetch(`${API_BASE_URL}/products/${encodeURIComponent(id)}/`);
+  if (!response.ok) throw new Error(`Product API returned ${response.status}`);
+  return normalizeProduct(await response.json());
+}
+
+function normalizeCategory(item, index) {
+  const fallback = fallbackCategories.find((category) => category.name === item.name) || fallbackCategories[index % fallbackCategories.length];
+  return {
+    ...fallback,
+    id: item.id,
+    name: item.name,
+    image: item.image_url || fallback.image,
+    iconName: item.icon_name || categoryIcons[item.name] || "category",
+  };
+}
+
+function normalizeArticle(item, index) {
+  const fallback = fallbackBlogs[index % fallbackBlogs.length];
+  const body = (item.body || fallback.body.join("\n\n")).split(/\n\s*\n/).map((part) => part.trim()).filter(Boolean);
+  const publishedAt = item.published_at ? new Date(item.published_at) : null;
+  return {
+    ...fallback,
+    id: item.id,
+    title: item.title,
+    category: item.category || "مجله",
+    date: publishedAt ? new Intl.DateTimeFormat("fa-IR", { dateStyle: "medium" }).format(publishedAt) : fallback.date,
+    time: `${Math.max(1, Math.ceil(body.join(" ").split(/\s+/).length / 180))} دقیقه مطالعه`,
+    image: item.cover_image_url || fallback.image,
+    excerpt: item.excerpt || body[0] || fallback.excerpt,
+    body,
+  };
+}
+
+export async function fetchCmsData() {
+  const [productsResult, categoriesResult, articlesResult, blocksResult] = await Promise.allSettled([
+    getList("products/"),
+    getList("categories/"),
+    getList("articles/"),
+    getList("content-blocks/?content_page=home&placement=home"),
+  ]);
+  const products = productsResult.status === "fulfilled" && productsResult.value.length
+    ? productsResult.value.map(normalizeProduct)
+    : fallbackProducts;
+  const categories = categoriesResult.status === "fulfilled" && categoriesResult.value.length
+    ? categoriesResult.value.map(normalizeCategory)
+    : fallbackCategories.map((category) => ({ ...category, iconName: categoryIcons[category.name] || "category" }));
+  const articles = articlesResult.status === "fulfilled" && articlesResult.value.length
+    ? articlesResult.value.map(normalizeArticle)
+    : fallbackBlogs;
+  const configBlock = blocksResult.status === "fulfilled"
+    ? blocksResult.value.find((block) => block.key === "homepage-config")
+    : null;
+  return {
+    products,
+    categories,
+    blogs: articles,
+    config: configBlock?.content && typeof configBlock.content === "object" ? configBlock.content : {},
+    cmsOnline: [productsResult, categoriesResult, articlesResult, blocksResult].some((result) => result.status === "fulfilled"),
+  };
+}
+
+export { API_BASE_URL, categoryIcons };
