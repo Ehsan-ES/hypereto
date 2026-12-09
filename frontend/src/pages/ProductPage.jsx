@@ -27,7 +27,7 @@ export default function ProductPage({ product, products, quantity, changeCart, o
         <p>{product.description || "محصولی باکیفیت برای خرید روزانه؛ با خیال راحت به سبد خریدت اضافه کن."}</p>
         {specifications.length > 0 && <section className="product-specifications"><h2>مشخصات محصول</h2><dl>{specifications.map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{String(value)}</dd></div>)}</dl></section>}
         <div className="product-page-price">{product.oldPrice > product.price && <del className="old-price">{formatPrice(product.oldPrice)}</del>}<strong>{formatPrice(product.price)}</strong>{product.discount > 0 && <span className="discount-pill">{Number(product.discount).toLocaleString("fa-IR")}٪ تخفیف</span>}</div>
-        <div className="product-page-actions">{quantity > 0 && <QuantityButton value={quantity} onChange={(delta) => changeCart(product.id, delta)} />}<button className="dark-cta" onClick={() => changeCart(product.id, 1)}><MaterialIcon name="shopping_cart" size={18} /> افزودن به سبد خرید</button></div>
+        <div className="product-page-actions">{quantity > 0 && <QuantityButton value={quantity} onChange={(delta) => changeCart(product.id, delta)} />}{product.isAvailable === false ? <span className="out-of-stock">ناموجود</span> : <button className="dark-cta" onClick={() => changeCart(product.id, 1)}><MaterialIcon name="shopping_cart" size={18} /> افزودن به سبد خرید</button>}</div>
       </div>
     </section>
     {similar.length > 0 && <section className="similar-products"><h2>محصولات مشابه</h2><div className="product-grid">{similar.map((item) => <ProductCard key={item.id} product={item} changeCart={changeCart} cart={{ [item.id]: 0 }} onViewProduct={onOpenProduct} showQuickView={false} />)}</div></section>}

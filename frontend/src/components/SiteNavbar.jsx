@@ -25,11 +25,11 @@ export default function SiteNavbar({ openPage, dark, setDark, cartCount, onCart 
         ))}
       </div>
       <div className="nav-tools">
-        <button onClick={() => openPage("info-5") }><MaterialIcon name="inventory_2" size={17} /><span>رهگیری سفارش</span></button>
+        <button onClick={() => openPage("info-5") }><span className="order-follow-up-btn"> <MaterialIcon name="local_shipping" size={18} /> رهگیری سفارش </span></button>
         <button className="round-tool" onClick={() => setDark(!dark)} aria-label="تغییر حالت نمایش"><MaterialIcon name={dark ? "light_mode" : "dark_mode"} size={18} /></button>
         <button className="round-tool" aria-label="علاقه‌مندی‌ها"><MaterialIcon name="favorite" size={18} /></button>
         <button className="round-tool" aria-label="مقایسه"><MaterialIcon name="compare_arrows" size={18} /></button>
-        <button className="cart-tool" aria-label="سبد خرید" onClick={onCart}><MaterialIcon name="shopping_bag" size={18} /><span>سبد خرید</span><b>{cartCount}</b></button>
+        <button className="cart-tool" aria-label="سبد خرید" onClick={onCart}><span className="basket-btn"><MaterialIcon name="shopping_bag" size={18} />   سبد خرید </span><b>{cartCount}</b></button>
       </div>
     </div></nav>
   );

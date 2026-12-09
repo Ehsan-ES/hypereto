@@ -27,4 +27,11 @@
 .cms-order-margin > p { color: var(--cms-muted); }
 .cms-order-status { display: flex; align-items: center; gap: 6px; }
 .cms-order-status select { max-width: 150px; padding: 7px; border: 1px solid var(--cms-border); border-radius: 7px; background: white; color: var(--cms-ink); }
+.cms-sidebar-adds, .cms-sidebar-item-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.cms-sidebar-item-actions .cms-outline, .cms-sidebar-adds .cms-outline { padding: 6px 9px; }
+.cms-sidebar-item-actions button:disabled { opacity: .45; cursor: not-allowed; }
+.cms-sidebar-link-editor { display: grid; gap: 8px; }
+.cms-sidebar-link-editor > header { display: flex; justify-content: space-between; align-items: center; }
+.cms-sidebar-link-editor > .cms-home-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; padding: 9px; border: 1px solid var(--cms-border); border-radius: 8px; }
+.side-custom-banner { cursor: pointer; }
 @media (max-width: 700px) { .cms-report-columns, .cms-financial-stats { grid-template-columns: 1fr; } .cms-journal-line { grid-template-columns: 1fr; } .cms-report-filter { align-items: stretch; flex-direction: column; } }

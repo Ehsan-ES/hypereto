@@ -104,7 +104,7 @@ export default function CmsApp() {
       {!busy && page === "products" && <ProductsPage items={data.products} categories={data.categories} token={token} onSave={save} onDelete={remove} />}
       {!busy && page === "categories" && <CategoriesPage items={data.categories} token={token} onSave={save} onDelete={remove} />}
       {!busy && page === "articles" && <ArticlesPage items={data.articles} token={token} onSave={save} onDelete={remove} />}
-      {!busy && page === "home" && <HomePage block={data.block} products={data.products} token={token} onSave={(content, id) => save("content-blocks", { content }, id)} />}
+      {!busy && page === "home" && <HomePage block={data.block} products={data.products} categories={data.categories} token={token} onSave={(content, id) => save("content-blocks", { content }, id)} />}
       {!busy && page === "orders" && <OrdersPage items={data.orders} token={token} onRefresh={load} />}
       {!busy && page === "inventory" && <InventoryPage products={data.products} stockLevels={data.stockLevels} movements={data.movements} onRefresh={load} />}
       {!busy && page === "accounting" && <AccountingPage accounts={data.accounts} journals={data.journals} report={data.financialReport} token={token} onRefresh={load} />}

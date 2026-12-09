@@ -76,3 +76,101 @@ class OrderApiTests(TestCase):
         self.assertEqual(level.on_hand, 4)
         self.assertEqual(level.reserved, 0)
         self.assertEqual(StockMovement.objects.get().quantity_delta, -2)
+
+    def test_unavailable_product_cannot_be_ordered(self):
+        customer = get_user_model().objects.create_user(username="unavailable-customer")
+        category = Category.objects.create(name="لوازم", slug="unavailable-category")
+        product = Product.objects.create(
+            category=category, name="ناموجود", slug="unavailable-product",
+            sku="UNAVAILABLE-02", price=1000, is_available=False,
+        )
+        StockLevel.objects.create(product=product, location_code="main", on_hand=10)
+        client = APIClient()
+        client.force_authenticate(customer)
+
+        response = client.post("/api/v1/orders/", {
+            "address_snapshot": {"address": "تهران"},
+            "items": [{"product": product.id, "quantity": 1}],
+        }, format="json")
+
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(Order.objects.exists())
+
+    def test_refund_from_shipped_restores_inventory(self):
+        staff = get_user_model().objects.create_user(username="refund-shipped-admin", is_staff=True)
+        customer = get_user_model().objects.create_user(username="refund-shipped-customer")
+        category = Category.objects.create(name="مرجوعی ارسال", slug="refund-shipped-cat")
+        product = Product.objects.create(
+            category=category, name="کالای مرجوعی", slug="refund-shipped-prod",
+            sku="REFUND-SHIPPED-01", price=50000,
+        )
+        # در حالت SHIPPED، on_hand قبلاً کم شده و reserved صفر است
+        level = StockLevel.objects.create(product=product, location_code="main", on_hand=6, reserved=0)
+        order = Order.objects.create(customer=customer, status=Order.Status.SHIPPED, subtotal=100000, total=145000)
+        OrderItem.objects.create(
+            order=order, product=product, product_name=product.name,
+            quantity=2, unit_price=50000, unit_cost=20000, line_total=100000,
+        )
+        client = APIClient()
+        client.force_authenticate(staff)
+
+        response = client.patch(f"/api/v1/orders/{order.id}/status/", {"status": "refunded"}, format="json")
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["status"], "refunded")
+        level.refresh_from_db()
+        self.assertEqual(level.on_hand, 8)      # ۶ + ۲ برگشتی
+        self.assertEqual(level.reserved, 0)
+        movement = StockMovement.objects.get(kind=StockMovement.Kind.RETURN)
+        self.assertEqual(movement.quantity_delta, 2)
+        self.assertEqual(movement.reference, f"ORDER-{order.id}")
+
+    def test_refund_from_delivered_restores_inventory(self):
+        staff = get_user_model().objects.create_user(username="refund-delivered-admin", is_staff=True)
+        customer = get_user_model().objects.create_user(username="refund-delivered-customer")
+        category = Category.objects.create(name="مرجوعی تحویل", slug="refund-delivered-cat")
+        product = Product.objects.create(
+            category=category, name="کالای تحویل‌شده", slug="refund-delivered-prod",
+            sku="REFUND-DELIVERED-01", price=30000,
+        )
+        level = StockLevel.objects.create(product=product, location_code="main", on_hand=4, reserved=0)
+        order = Order.objects.create(customer=customer, status=Order.Status.DELIVERED, subtotal=90000, total=135000)
+        OrderItem.objects.create(
+            order=order, product=product, product_name=product.name,
+            quantity=3, unit_price=30000, unit_cost=15000, line_total=90000,
+        )
+        client = APIClient()
+        client.force_authenticate(staff)
+
+        response = client.patch(f"/api/v1/orders/{order.id}/status/", {"status": "refunded"}, format="json")
+
+        self.assertEqual(response.status_code, 200, response.data)
+        level.refresh_from_db()
+        self.assertEqual(level.on_hand, 7)      # ۴ + ۳ برگشتی
+        self.assertEqual(StockMovement.objects.get(kind=StockMovement.Kind.RETURN).quantity_delta, 3)
+
+    def test_refund_from_paid_releases_reservation_without_touching_on_hand(self):
+        # تست رگرسیون: مرجوعی قبل از ارسال، فقط رزرو را آزاد می‌کند، نه on_hand را.
+        staff = get_user_model().objects.create_user(username="refund-paid-admin", is_staff=True)
+        customer = get_user_model().objects.create_user(username="refund-paid-customer")
+        category = Category.objects.create(name="مرجوعی پرداخت", slug="refund-paid-cat")
+        product = Product.objects.create(
+            category=category, name="کالای پرداخت‌شده", slug="refund-paid-prod",
+            sku="REFUND-PAID-01", price=50000,
+        )
+        level = StockLevel.objects.create(product=product, location_code="main", on_hand=10, reserved=3)
+        order = Order.objects.create(customer=customer, status=Order.Status.PAID, subtotal=150000, total=150000)
+        OrderItem.objects.create(
+            order=order, product=product, product_name=product.name,
+            quantity=3, unit_price=50000, unit_cost=20000, line_total=150000,
+        )
+        client = APIClient()
+        client.force_authenticate(staff)
+
+        response = client.patch(f"/api/v1/orders/{order.id}/status/", {"status": "refunded"}, format="json")
+
+        self.assertEqual(response.status_code, 200, response.data)
+        level.refresh_from_db()
+        self.assertEqual(level.on_hand, 10)     # دست‌نخورده
+        self.assertEqual(level.reserved, 0)     # آزاد شده
+        self.assertFalse(StockMovement.objects.filter(kind=StockMovement.Kind.RETURN).exists())

@@ -41,6 +41,7 @@ export function normalizeProduct(item, index = 0) {
     iconName: item.icon_name || "inventory_2",
     brand: item.brand || fallback.brand || "هایپرتو",
     stockQuantity: Number(item.stock_quantity ?? fallback.stockQuantity ?? 0),
+    isAvailable: item.is_available !== false && Number(item.stock_quantity ?? fallback.stockQuantity ?? 0) > 0,
     badge: item.is_featured ? "پیشنهاد ویژه" : fallback.badge,
   };
 }

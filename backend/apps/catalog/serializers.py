@@ -20,10 +20,27 @@ class ProductSerializer(serializers.ModelSerializer):
             fields.pop("cost_price", None)
         return fields
 
+    def validate(self, attrs):
+        starts_at = attrs.get("discount_starts_at", getattr(self.instance, "discount_starts_at", None))
+        ends_at = attrs.get("discount_ends_at", getattr(self.instance, "discount_ends_at", None))
+        if starts_at and ends_at and starts_at >= ends_at:
+            raise serializers.ValidationError({"discount_ends_at": "پایان تخفیف باید بعد از شروع آن باشد."})
+        return attrs
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        if not request or not request.user.is_staff:
+            data["price"] = instance.effective_price
+            data["compare_at_price"] = instance.effective_compare_at_price
+            data["discount_percent"] = instance.discount_percent
+        return data
+
     class Meta:
         model = Product
         fields = [
             "id", "category", "category_name", "name", "brand", "slug", "sku", "description", "icon_name",
-            "image_url", "price", "cost_price", "compare_at_price", "specifications", "discount_percent", "stock_quantity", "unit",
-            "is_active", "is_featured", "created_at", "updated_at",
+            "image_url", "price", "cost_price", "compare_at_price", "discount_starts_at", "discount_ends_at",
+            "specifications", "discount_percent", "stock_quantity", "unit", "is_active", "is_available",
+            "is_featured", "created_at", "updated_at",
         ]

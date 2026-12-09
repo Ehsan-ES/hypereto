@@ -54,11 +54,13 @@ class OrderCreateSerializer(serializers.Serializer):
         subtotal = 0
         for product_id, quantity in requested.items():
             product = products[product_id]
+            if not product.is_available:
+                raise serializers.ValidationError({"items": f"محصول «{product.name}» در حال حاضر ناموجود است."})
             level = StockLevel.objects.select_for_update().filter(product=product, location_code="main").first()
             if not level or level.on_hand - level.reserved < quantity:
                 raise serializers.ValidationError({"items": f"موجودی کافی برای «{product.name}» وجود ندارد."})
             levels[product_id] = level
-            subtotal += int(product.price) * quantity
+            subtotal += int(product.effective_price) * quantity
 
         shipping_fee = 0 if subtotal >= 700000 else 45000
         order = Order.objects.create(
@@ -78,8 +80,8 @@ class OrderCreateSerializer(serializers.Serializer):
                 product=product,
                 product_name=product.name,
                 quantity=quantity,
-                unit_price=product.price,
+                unit_price=product.effective_price,
                 unit_cost=product.cost_price,
-                line_total=product.price * quantity,
+                line_total=product.effective_price * quantity,
             )
         return order

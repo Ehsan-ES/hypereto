@@ -37,9 +37,12 @@ class Product(models.Model):
     price = models.PositiveBigIntegerField(validators=[MinValueValidator(0)])
     cost_price = models.PositiveBigIntegerField(default=0, validators=[MinValueValidator(0)])
     compare_at_price = models.PositiveBigIntegerField(null=True, blank=True)
+    discount_starts_at = models.DateTimeField(null=True, blank=True)
+    discount_ends_at = models.DateTimeField(null=True, blank=True)
     specifications = models.JSONField(default=dict, blank=True)
     unit = models.CharField(max_length=80, blank=True)
     is_active = models.BooleanField(default=True)
+    is_available = models.BooleanField(default=True)
     is_featured = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -58,9 +61,30 @@ class Product(models.Model):
 
     @property
     def discount_percent(self):
-        if not self.compare_at_price or self.compare_at_price <= self.price:
+        if not self.discount_is_active:
             return 0
         return round((self.compare_at_price - self.price) * 100 / self.compare_at_price)
+
+    @property
+    def discount_is_active(self):
+        if not self.compare_at_price or self.compare_at_price <= self.price:
+            return False
+        from django.utils import timezone
+        now = timezone.now()
+        return not (
+            (self.discount_starts_at and now < self.discount_starts_at)
+            or (self.discount_ends_at and now >= self.discount_ends_at)
+        )
+
+    @property
+    def effective_price(self):
+        if self.compare_at_price and not self.discount_is_active:
+            return self.compare_at_price
+        return self.price
+
+    @property
+    def effective_compare_at_price(self):
+        return self.compare_at_price if self.discount_is_active else None
 
     def __str__(self):
         return self.name
