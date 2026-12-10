@@ -43,6 +43,9 @@ class JournalEntryViewSet(viewsets.ModelViewSet):
 @api_view(["GET"])
 @permission_classes([IsAdminUser])
 def financial_report(request):
+    from django.db.models import F
+    from apps.commerce.models import OrderItem
+
     start = request.query_params.get("start_date")
     end = request.query_params.get("end_date")
     try:
@@ -78,18 +81,25 @@ def financial_report(request):
             expense += amount
             expense_rows.append({"account_id": row["lines__account_id"], "code": row["lines__account__code"], "name": row["lines__account__name"], "amount": amount})
 
-    orders = Order.objects.filter(status__in=[Order.Status.PAID, Order.Status.PROCESSING, Order.Status.SHIPPED, Order.Status.DELIVERED]).prefetch_related("items")
+    # ─── بخش بازنویسی‌شده ───
+    completed_statuses = [
+        Order.Status.PAID, Order.Status.PROCESSING,
+        Order.Status.SHIPPED, Order.Status.DELIVERED,
+    ]
+    orders_qs = Order.objects.filter(status__in=completed_statuses)
     if start_date:
-        orders = orders.filter(created_at__date__gte=start_date)
+        orders_qs = orders_qs.filter(created_at__date__gte=start_date)
     if end_date:
-        orders = orders.filter(created_at__date__lte=end_date)
-    order_sales = order_cost = 0
-    completed_orders = 0
-    for order in orders:
-        completed_orders += 1
-        for item in order.items.all():
-            order_sales += item.unit_price * item.quantity
-            order_cost += item.unit_cost * item.quantity
+        orders_qs = orders_qs.filter(created_at__date__lte=end_date)
+
+    completed_orders = orders_qs.count()
+
+    items_qs = OrderItem.objects.filter(order__in=orders_qs).aggregate(
+        order_sales=Coalesce(Sum(F("unit_price") * F("quantity")), Value(0), output_field=BigIntegerField()),
+        order_cost=Coalesce(Sum(F("unit_cost") * F("quantity")), Value(0), output_field=BigIntegerField()),
+    )
+    order_sales = items_qs["order_sales"] or 0
+    order_cost = items_qs["order_cost"] or 0
 
     return Response({
         "start_date": start,

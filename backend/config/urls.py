@@ -3,14 +3,14 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
-from apps.catalog.api import CategoryViewSet, ProductViewSet
-from apps.accounting.api import AccountViewSet, JournalEntryViewSet, financial_report
-from apps.commerce.api import OrderViewSet
-from apps.content.api import BlogPostViewSet, ContentBlockViewSet, cms_media
-from apps.core.api import cms_summary, health
-from apps.fulfillment.api import DeliverySlotViewSet, ShipmentViewSet
-from apps.identity.api import cms_login, request_otp, verify_otp
-from apps.inventory.api import StockLevelViewSet, StockMovementViewSet
+from apps.catalog.views import CategoryViewSet, ProductViewSet
+from apps.accounting.views import AccountViewSet, JournalEntryViewSet, financial_report
+from apps.commerce.views import OrderViewSet
+from apps.content.views import BlogPostViewSet, ContentBlockViewSet, cms_media
+from apps.core.views import cms_summary, health
+from apps.fulfillment.views import DeliverySlotViewSet, ShipmentViewSet
+from apps.identity.views import cms_login, request_otp, verify_otp
+from apps.inventory.views import StockLevelViewSet, StockMovementViewSet
 
 router = DefaultRouter()
 router.register("categories", CategoryViewSet)

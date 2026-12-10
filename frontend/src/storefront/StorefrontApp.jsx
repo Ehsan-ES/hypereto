@@ -42,7 +42,6 @@ export default function StorefrontApp() {
   const [cartOpen, setCartOpen] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
   const [user, setUser] = useState(() => readLocal("hypereto_user", null));
-  const [orders, setOrders] = useState(() => readLocal("hypereto_orders", []));
 
   useEffect(() => {
     const syncRoute = () => {
@@ -109,21 +108,29 @@ export default function StorefrontApp() {
 
   const placeOrder = useCallback(async (details) => {
     const response = await fetch(`${API_BASE_URL}/orders/`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${user.access}` }, body: JSON.stringify({ address_snapshot: { address: details.address, phone: details.phone, payment_method: details.paymentMethod }, items: cartItems.map((item) => ({ product: item.id, quantity: cart[item.id] })) }) });
-    const result = await response.json();
+    
+    // const result = await response.json();
+    const text = await response.text();
+    let result;
+    try {
+      result = JSON.parse(text);
+    } catch {
+      // بک‌اند HTML خطا برگردانده (500). در console ببین.
+      console.error("Order creation failed. Server response:", text);
+      throw new Error("خطای سرور در ثبت سفارش. کنسول مرورگر و ترمینال بک‌اند را ببین.");
+    }
     if (!response.ok) throw new Error(result.detail || Object.values(result).flat().join(" ") || "ثبت سفارش انجام نشد.");
     const order = { ...result, createdAt: new Date(result.created_at).toLocaleString("fa-IR"), items: cartItems.map((item) => ({ ...item, quantity: cart[item.id] })), user: user.identifier, ...details };
-    const nextOrders = [order, ...orders];
-    setOrders(nextOrders); localStorage.setItem("hypereto_orders", JSON.stringify(nextOrders));
     setCart({}); localStorage.setItem("hypereto_cart", "{}");
     return order;
-  }, [cart, cartItems, orders, user]);
+  }, [cart, cartItems, user]);
 
   let view;
   if (page === "product") view = <ProductPage product={routeProduct} products={cms.products} quantity={cart[routeProduct?.id] || 0} changeCart={changeCart} onOpenProduct={openProduct} onShop={() => openPage("shop")} />;
   else if (page === "shop") view = <ShopPage changeCart={changeCart} cart={cart} onViewProduct={openProduct} onQuickView={setSelectedProduct} category={category} setCategory={setCategory} sort={sort} setSort={setSort} query={query} setQuery={setQuery} />;
   else if (page === "blog") view = <BlogPage selectedBlog={selectedBlog} onSelect={setSelectedBlog} onBack={() => setSelectedBlog(null)} />;
   else if (page === "checkout") view = <CheckoutPage user={user} items={cartItems} cart={cart} subtotal={subtotal} shipping={shipping} onRequireLogin={() => setLoginOpen(true)} onPlaceOrder={placeOrder} onCart={() => setCartOpen(true)} onFinish={() => openPage("home")} />;
-  else if (page === "profile") view = <ProfilePage user={user} orders={orders} onLogout={logout} onShop={() => openPage("shop")} />;
+  else if (page === "profile") view = <ProfilePage user={user} onLogout={logout} onShop={() => openPage("shop")} />;
   else if (page !== "home") view = <InfoPage page={page} openPage={openPage} />;
   else view = <HomePage changeCart={changeCart} cart={cart} openPage={openPage} setSelectedProduct={openProduct} setQuickViewProduct={setSelectedProduct} setActiveStoryIndex={setActiveStoryIndex} />;
 

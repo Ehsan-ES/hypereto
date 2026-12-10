@@ -11,13 +11,16 @@ from rest_framework.response import Response
 from rest_framework_simplejwt.tokens import RefreshToken
 from django.contrib.auth import get_user_model
 from django.contrib.auth import authenticate
+from rest_framework.throttling import AnonRateThrottle
+from apps.core.throttles import CmsLoginThrottle, OtpRequestThrottle, OtpVerifyThrottle
+from rest_framework.throttling import AnonRateThrottle
 
 User = get_user_model()
 
 
 @api_view(["POST"])
 @permission_classes([AllowAny])
-@throttle_classes([])
+@throttle_classes([AnonRateThrottle, CmsLoginThrottle])
 def cms_login(request):
     username = str(request.data.get("username", "")).strip()
     password = str(request.data.get("password", ""))
@@ -40,6 +43,7 @@ def valid_identifier(value, channel):
 
 @api_view(["POST"])
 @permission_classes([AllowAny])
+@throttle_classes([AnonRateThrottle, OtpRequestThrottle])
 def request_otp(request):
     channel = request.data.get("channel")
     identifier = str(request.data.get("identifier", "")).strip()
@@ -56,6 +60,7 @@ def request_otp(request):
 
 @api_view(["POST"])
 @permission_classes([AllowAny])
+@throttle_classes([AnonRateThrottle, OtpVerifyThrottle])
 def verify_otp(request):
     channel = request.data.get("channel")
     identifier = str(request.data.get("identifier", "")).strip()

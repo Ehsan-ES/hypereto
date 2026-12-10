@@ -1,9 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+*.sqlite3
+.env
+
+# Node
 node_modules/
 dist/
-backend/__pycache__/
-backend/**/__pycache__/
-backend/*.sqlite3
-backend/.venv/
-backend/venv/
+.vite/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Media / build
 backend/media/
-.env
+backend/staticfiles/
