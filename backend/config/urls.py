@@ -11,6 +11,7 @@ from apps.core.views import cms_summary, health
 from apps.fulfillment.views import DeliverySlotViewSet, ShipmentViewSet
 from apps.identity.views import cms_login, request_otp, verify_otp
 from apps.inventory.views import StockLevelViewSet, StockMovementViewSet
+from rest_framework_simplejwt.views import TokenRefreshView
 
 router = DefaultRouter()
 router.register("categories", CategoryViewSet)
@@ -34,6 +35,7 @@ urlpatterns = [
     path("api/v1/cms/media/", cms_media, name="cms-media"),
     path("api/v1/auth/otp/request/", request_otp, name="request-otp"),
     path("api/v1/auth/otp/verify/", verify_otp, name="verify-otp"),
+    path("api/v1/auth/token/refresh/", TokenRefreshView.as_view(), name="token-refresh"),
     path("api/v1/", include(router.urls)),
 ]
 

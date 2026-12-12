@@ -16,6 +16,7 @@ import CheckoutPage from "../pages/CheckoutPage.jsx";
 import ProfilePage from "../pages/ProfilePage.jsx";
 import InfoPage from "../pages/InfoPage.jsx";
 import ProductPage from "../pages/ProductPage.jsx";
+import { authFetch } from "../authFetch.js";
 
 function productIdFromPath() {
   return window.location.pathname.match(/^\/products\/(\d+)\/?$/)?.[1] || null;
@@ -64,6 +65,18 @@ export default function StorefrontApp() {
     return () => { active = false; };
   }, [cms.products, routeProductId]);
 
+  useEffect(() => {
+  const handleExpired = () => {
+    setUser(null);
+    localStorage.removeItem("hypereto_user");
+    setLoginOpen(true);
+  };
+  window.addEventListener("hypereto:session-expired", handleExpired);
+  return () =>
+    window.removeEventListener("hypereto:session-expired", handleExpired);
+}, []);
+
+
   const openPage = useCallback((next, data = null) => {
     if (productIdFromPath()) window.history.pushState({ page: next }, "", "/");
     setRouteProductId(null);
@@ -107,23 +120,50 @@ export default function StorefrontApp() {
   const cartCount = Object.values(cart).reduce((total, count) => total + count, 0);
 
   const placeOrder = useCallback(async (details) => {
-    const response = await fetch(`${API_BASE_URL}/orders/`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${user.access}` }, body: JSON.stringify({ address_snapshot: { address: details.address, phone: details.phone, payment_method: details.paymentMethod }, items: cartItems.map((item) => ({ product: item.id, quantity: cart[item.id] })) }) });
-    
-    // const result = await response.json();
-    const text = await response.text();
-    let result;
-    try {
-      result = JSON.parse(text);
-    } catch {
-      // بک‌اند HTML خطا برگردانده (500). در console ببین.
-      console.error("Order creation failed. Server response:", text);
-      throw new Error("خطای سرور در ثبت سفارش. کنسول مرورگر و ترمینال بک‌اند را ببین.");
-    }
-    if (!response.ok) throw new Error(result.detail || Object.values(result).flat().join(" ") || "ثبت سفارش انجام نشد.");
-    const order = { ...result, createdAt: new Date(result.created_at).toLocaleString("fa-IR"), items: cartItems.map((item) => ({ ...item, quantity: cart[item.id] })), user: user.identifier, ...details };
-    setCart({}); localStorage.setItem("hypereto_cart", "{}");
-    return order;
-  }, [cart, cartItems, user]);
+  const response = await authFetch("orders/", {
+    method: "POST",
+    body: JSON.stringify({
+      address_snapshot: {
+        address: details.address,
+        phone: details.phone,
+        payment_method: details.paymentMethod,
+      },
+      items: cartItems.map((item) => ({
+        product: item.id,
+        quantity: cart[item.id],
+      })),
+    }),
+  });
+
+  const text = await response.text();
+  let result;
+  try {
+    result = JSON.parse(text);
+  } catch {
+    console.error("Order creation failed. Server response:", text);
+    throw new Error("خطای سرور در ثبت سفارش. کنسول مرورگر را ببین.");
+  }
+
+  if (!response.ok) {
+    throw new Error(
+      result.detail ||
+        Object.values(result).flat().join(" ") ||
+        "ثبت سفارش انجام نشد."
+    );
+  }
+
+  const order = {
+    ...result,
+    createdAt: new Date(result.created_at).toLocaleString("fa-IR"),
+    items: cartItems.map((item) => ({ ...item, quantity: cart[item.id] })),
+    user: user.identifier,
+    ...details,
+  };
+
+  setCart({});
+  localStorage.setItem("hypereto_cart", "{}");
+  return order;
+}, [cart, cartItems, user]);
 
   let view;
   if (page === "product") view = <ProductPage product={routeProduct} products={cms.products} quantity={cart[routeProduct?.id] || 0} changeCart={changeCart} onOpenProduct={openProduct} onShop={() => openPage("shop")} />;

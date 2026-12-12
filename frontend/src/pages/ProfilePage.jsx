@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import MaterialIcon from "../components/MaterialIcon.jsx";
 import { formatPrice } from "../data.js";
-import { API_BASE_URL } from "../cmsApi.js";
+import { authFetch } from "../authFetch.js";
 
 const statusLabels = {
   pending: "در انتظار پرداخت",
@@ -26,12 +26,13 @@ export default function ProfilePage({ user, onLogout, onShop }) {
     let active = true;
     setLoading(true);
     setError("");
-    fetch(`${API_BASE_URL}/orders/`, {
-      headers: { Authorization: `Bearer ${user.access}` },
-    })
+
+    authFetch("orders/")
       .then(async (response) => {
         const body = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(body.detail || "دریافت سفارش‌ها ناموفق بود.");
+        if (!response.ok) {
+          throw new Error(body.detail || "دریافت سفارش‌ها ناموفق بود.");
+        }
         return body;
       })
       .then((body) => {
@@ -44,6 +45,7 @@ export default function ProfilePage({ user, onLogout, onShop }) {
       .finally(() => {
         if (active) setLoading(false);
       });
+
     return () => {
       active = false;
     };
@@ -96,9 +98,6 @@ export default function ProfilePage({ user, onLogout, onShop }) {
             <div className="profile-no-orders">
               <MaterialIcon name="error" size={26} />
               <p>{error}</p>
-              <button className="text-link" onClick={() => window.location.reload()}>
-                تلاش دوباره
-              </button>
             </div>
           )}
           {!loading && !error && orders.length > 0 && (

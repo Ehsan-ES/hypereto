@@ -149,3 +149,25 @@ class AuthThrottleTests(TestCase):
             self._otp_verify("+989120000009").status_code, 429,
             "6th attempt for same identifier should be 429",
         )
+
+class TokenRefreshTests(TestCase):
+    def test_refresh_endpoint_returns_new_access(self):
+        User = get_user_model()
+        User.objects.create_user(username="refresh-user", password="x", is_staff=True)
+        client = APIClient()
+        login = client.post(
+            "/api/v1/auth/cms/login/",
+            {"username": "refresh-user", "password": "x"},
+            format="json",
+        )
+        self.assertEqual(login.status_code, 200)
+        refresh_token = login.data["refresh"]
+
+        refreshed = client.post(
+            "/api/v1/auth/token/refresh/",
+            {"refresh": refresh_token},
+            format="json",
+        )
+        self.assertEqual(refreshed.status_code, 200)
+        self.assertIn("access", refreshed.data)
+        self.assertNotEqual(refreshed.data["access"], login.data["access"])
