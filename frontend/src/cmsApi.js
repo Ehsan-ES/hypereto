@@ -14,15 +14,46 @@ const categoryIcons = {
   "نوشیدنی": "local_cafe",
 };
 
-async function getList(path) {
-  const response = await fetch(`${API_BASE_URL}/${path}`);
-  if (!response.ok) throw new Error(`CMS API returned ${response.status}`);
-  const payload = await response.json();
-  return Array.isArray(payload) ? payload : payload.results || [];
+// محصول خنثی برای حالت CMS آنلاین — وقتی فیلدی از CMS نیامد، از محصول دمو قرض نگیر (باگ P1-B).
+const neutralProductFallback = {
+  id: null,
+  title: "",
+  brand: "هایپرتو",
+  category: "",
+  price: 0,
+  oldPrice: 0,
+  discount: 0,
+  unit: "",
+  stockQuantity: 0,
+  image: "",
+  iconName: "inventory_2",
+  badge: "",
+};
+
+// همهٔ صفحات لیست را تا سقف امن جمع می‌کند تا با pagination DRF سازگار باشد.
+// اگر API غیر صفحه‌بندی‌شده بود (آرایه برگرداند) همان آرایه را بدون overhead برمی‌گرداند.
+// TODO فاز ۱: جایگزینی با cursor pagination + lazy load در فروشگاه.
+async function getList(path, { maxPages = 20 } = {}) {
+  const all = [];
+  let url = `${API_BASE_URL}/${path}`;
+  let pages = 0;
+  while (url && pages < maxPages) {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`CMS API returned ${response.status}`);
+    const payload = await response.json();
+    if (Array.isArray(payload)) {
+      all.push(...payload);
+      break;
+    }
+    all.push(...(payload.results || []));
+    url = payload.next || null;
+    pages += 1;
+  }
+  return all;
 }
 
-export function normalizeProduct(item, index = 0) {
-  const fallback = fallbackProducts[index % fallbackProducts.length];
+export function normalizeProduct(item, index = 0, fallbackOverride = null) {
+  const fallback = fallbackOverride || fallbackProducts[index % fallbackProducts.length];
   const price = Number(item.price || 0);
   const oldPrice = Number(item.compare_at_price || item.old_price || price);
   return {
@@ -49,7 +80,7 @@ export function normalizeProduct(item, index = 0) {
 export async function fetchCmsProduct(id) {
   const response = await fetch(`${API_BASE_URL}/products/${encodeURIComponent(id)}/`);
   if (!response.ok) throw new Error(`Product API returned ${response.status}`);
-  return normalizeProduct(await response.json());
+  return normalizeProduct(await response.json(), 0, neutralProductFallback);
 }
 
 function normalizeCategory(item, index) {

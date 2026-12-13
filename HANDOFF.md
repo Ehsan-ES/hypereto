@@ -125,10 +125,11 @@ CORS_ALLOWED_ORIGINS=http://localhost:5173
 ۳	رفع N+1 در catalog + بازنویسی financial_report	✅	prefetch_related("stock_levels") + aggregate
 ۴	انتقال سفارش‌ها از localStorage به سرور	✅	ProfilePage از /orders/ می‌خواند
 ۵a	Refresh token + auto-refresh در فرانت	✅	src/authFetch.js + /auth/token/refresh/
-۵b	URL routing با React Router	⬜ بعدی	مشکل: بعد از F5 در /profile, /shop, /blog به home برمی‌گردد. تصمیم: نصب react-router-dom، بازنویسی StorefrontApp
-۶	تکمیل StoryModal + رفع ناسازگاری fallback استوری‌ها	⬜	HomePage fallback هست ولی StoryModal cms.config.stories می‌گیرد
-۷	rename api.py → views.py	✅	همهٔ ۸ اپ
+| ۵b | URL routing با React Router | ✅ | react-router-dom@^6.28 — مسیر محصول `/products/:id` (جمع) حفظ شد | بازنویسی StorefrontApp
+۶	| ۶ | تکمیل StoryModal + رفع ناسازگاری fallback استوری‌ها | ✅ | resolveStories(config) در data.js — CMS اولویت دارد، fallback فقط اگر خالی |
+| 
 بعد از فاز ۰ (فاز ۱ — مقیاس)
+- مهاجرت getList به cursor pagination + lazy load (جایگزینی سقف ۲۰ صفحه)
 Celery + Redis broker
 
 PgBouncer/ProxySQL برای connection pooling
@@ -196,11 +197,8 @@ URL routing: page state است، نه URL. در /profile, /shop, /blog بعد ا
 مسیرهای هدف: / (home), /shop, /blog, /blog/:id, /product/:id, /checkout, /profile, /info/:page, /cms/* (با main.jsx تفکیک شده).
 نکته: main.jsx فعلاً با window.location.pathname.startsWith("/cms") تفکیک می‌کند؛ با React Router می‌توان همان را حفظ کرد یا در App.jsx یک Route برای CMS گذاشت.
 
-P1
-StoryModal fallback: HomePage وقتی config.stories خالی است از fallbackStories استفاده می‌کند و setActiveStoryIndex را ست می‌کند، ولی StorefrontApp می‌دهد <StoryModal stories={cms.config.stories || []}> → آرایه خالی → modal بسته. کلیک روی استوری در حالت fallback هیچ کاری نمی‌کند.
 
-جستجو فقط ۲۴ محصول اول را می‌بیند: fetchCmsData بدون pagination می‌خواند.
-
+| P1-A | paginated fetch در getList | ✅ | همهٔ صفحات تا سقف ۲۰ جمع می‌شوند. فاز ۱: cursor pagination + lazy load |
 fetchCmsProduct fallback از اولین محصول دمو برای badge/image/unit می‌گیرد.
 
 P2
