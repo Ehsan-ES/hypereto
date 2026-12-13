@@ -59,3 +59,18 @@ export const imageUrl = (photo, width = 640) => {
   return `https://images.unsplash.com/${photo}?auto=format&fit=crop&w=${width}&q=85`;
 };
 export const formatPrice = (price) => `${price.toLocaleString("fa-IR")} تومان`;
+
+// استوری‌های نمایشی برای وقتی CMS استوری تعریف نکرده باشد.
+// منبع واحد حقیقت: هم HomePage و هم StorefrontApp از resolveStories استفاده می‌کنند
+// تا index استوری کلیک‌شده با index نمایش‌داده‌شده در StoryModal هم‌تراز بماند.
+export const fallbackStories = [
+  { label: "تازه‌های امروز", slides: [{ image: "photo-1542838132-92c53300491e", headline: "تازه از بازار", caption: "هر روز، انتخابی تازه برای سفره‌ی شما." }] },
+  { label: "مزه تابستان", slides: [{ image: "photo-1464965911861-746a04b4bca6", headline: "فصل توت‌فرنگی", caption: "شیرین، آبدار و آماده‌ی یک میان‌وعده‌ی خوشمزه." }] },
+  { label: "صبحانه سالم", slides: [{ image: "photo-1490645935967-10de6ba17061", headline: "صبح را تازه شروع کن", caption: "چند انتخاب ساده برای یک صبحانه‌ی کامل." }] },
+  { label: "پیشنهاد طلایی", slides: [{ image: "photo-1474979266404-7eaacbcd87c5", headline: "پیشنهاد امروز", caption: "انتخاب‌های دوست‌داشتنی با قیمت بهتر." }] },
+  { label: "زیبایی و مراقبت", slides: [{ image: "photo-1608248543803-ba4f8c70ae0b", headline: "کمی مراقبت برای خودت", caption: "محصولات مراقبتی برای روتین هر روز." }] },
+];
+
+// اولویت با CMS است. فقط اگر CMS استوری نداشت به fallback برمی‌گردیم.
+export const resolveStories = (config) =>
+  config?.stories?.length ? config.stories : fallbackStories;

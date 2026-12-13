@@ -1,18 +1,11 @@
 import React, { useEffect, useState } from "react";
 import { useCmsData } from "../storefront/CmsContext.jsx";
-import { formatPrice, imageUrl } from "../data.js";
+// import { formatPrice, imageUrl } from "../data.js";
 import MaterialIcon from "../components/MaterialIcon.jsx";
 import QuantityButton from "../components/QuantityButton.jsx";
 import ProductCard from "../components/ProductCard.jsx";
 import SectionHeading from "../components/SectionHeading.jsx";
-
-const fallbackStories = [
-  { label: "تازه‌های امروز", slides: [{ image: "photo-1542838132-92c53300491e", headline: "تازه از بازار", caption: "هر روز، انتخابی تازه برای سفره‌ی شما." }] },
-  { label: "مزه تابستان", slides: [{ image: "photo-1464965911861-746a04b4bca6", headline: "فصل توت‌فرنگی", caption: "شیرین، آبدار و آماده‌ی یک میان‌وعده‌ی خوشمزه." }] },
-  { label: "صبحانه سالم", slides: [{ image: "photo-1490645935967-10de6ba17061", headline: "صبح را تازه شروع کن", caption: "چند انتخاب ساده برای یک صبحانه‌ی کامل." }] },
-  { label: "پیشنهاد طلایی", slides: [{ image: "photo-1474979266404-7eaacbcd87c5", headline: "پیشنهاد امروز", caption: "انتخاب‌های دوست‌داشتنی با قیمت بهتر." }] },
-  { label: "زیبایی و مراقبت", slides: [{ image: "photo-1608248543803-ba4f8c70ae0b", headline: "کمی مراقبت برای خودت", caption: "محصولات مراقبتی برای روتین هر روز." }] },
-];
+import { formatPrice, imageUrl, resolveStories } from "../data.js";
 
 const fallbackHeroSlides = [
   { title: "طعم تازگی\nدر هر انتخاب", desc: "سبد خریدت رو با محصولات تازه و خوشمزه پُر کن.", tag: "تازه از مزرعه", button: "دیدن محصولات", image: "photo-1542838132-92c53300491e", bg: "hero-peach" },
@@ -57,7 +50,7 @@ export default function HomePage({ changeCart, cart, openPage, setSelectedProduc
   const { products, categories, blogs, config } = useCmsData();
   const [slide, setSlide] = useState(0);
   const [flashIndex, setFlashIndex] = useState(0);
-  const stories = config.stories?.length ? config.stories : fallbackStories;
+  const stories = resolveStories(config);
   const slides = config.heroSlides?.length ? config.heroSlides : fallbackHeroSlides;
   const benefits = config.benefits?.length ? config.benefits : fallbackBenefits;
   const activeSlide = slides[slide % Math.max(slides.length, 1)] || slides[0];

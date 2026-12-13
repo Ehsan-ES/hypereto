@@ -18,6 +18,7 @@ import ProfilePage from "../pages/ProfilePage.jsx";
 import InfoPage from "../pages/InfoPage.jsx";
 import ProductPage from "../pages/ProductPage.jsx";
 import { authFetch } from "../authFetch.js";
+import { resolveStories } from "../data.js";
 
 function readLocal(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key) || JSON.stringify(fallback)); } catch { return fallback; }
@@ -187,7 +188,7 @@ export default function StorefrontApp() {
     <SiteFooter openPage={openPage} />
     {selectedProduct && <ProductDetailModal product={selectedProduct} quantity={cart[selectedProduct.id] || 0} onClose={() => setSelectedProduct(null)} onQuantityChange={(delta) => changeCart(selectedProduct.id, delta)} />}
     {cartOpen && <CartDrawer items={cartItems} cart={cart} subtotal={subtotal} shipping={shipping} onClose={() => setCartOpen(false)} onQuantityChange={changeCart} onCheckout={() => { setCartOpen(false); openPage("checkout"); }} onShop={() => { setCartOpen(false); openPage("shop"); }} />}
-    {activeStoryIndex !== null && <StoryModal stories={cms.config.stories || []} storyIndex={activeStoryIndex} setStoryIndex={setActiveStoryIndex} close={() => setActiveStoryIndex(null)} openShop={() => openPage("shop")} />}
+    {activeStoryIndex !== null && <StoryModal stories={resolveStories(cms.config)} storyIndex={activeStoryIndex} setStoryIndex={setActiveStoryIndex} close={() => setActiveStoryIndex(null)} openShop={() => openPage("shop")} />}
     {loginOpen && <LoginModal close={() => setLoginOpen(false)} onAuthenticated={authenticate} />}
   </div>;
 }
