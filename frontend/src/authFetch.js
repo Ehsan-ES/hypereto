@@ -55,8 +55,7 @@ function syntheticResponse(status, detail) {
 
 /**
  * fetch با Authorization خودکار + تلاش برای refresh در صورت 401.
- * اگر refresh هم منقضی شده بود، session پاک می‌شود، رویداد
- * "hypereto:session-expired" روی window منتشر می‌شود و پاسخ 401 برمی‌گردد.
+ * هدر X-Request-ID برای correlation با لاگ‌های بک‌اند ارسال می‌شود.
  */
 export async function authFetch(path, options = {}) {
   const user = readUser();
@@ -64,9 +63,13 @@ export async function authFetch(path, options = {}) {
     return syntheticResponse(401, "برای دسترسی ابتدا وارد شوید.");
   }
 
+  // یک شناسه برای کل چرخهٔ این درخواست (شامل retry پس از refresh)
+  const requestId = crypto.randomUUID();
+
   const makeRequest = (token) => {
     const headers = { ...(options.headers || {}) };
     headers.Authorization = `Bearer ${token}`;
+    if (!headers["X-Request-ID"]) headers["X-Request-ID"] = requestId;
     if (
       options.body &&
       !(options.body instanceof FormData) &&

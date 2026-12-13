@@ -1,14 +1,19 @@
-# HANDOFF — هایپرتو (وضعیت پروژه در ۱۲ دسامبر ۲۰۲۶)
+# HANDOFF نهایی — فاز ۰ بسته شد ✅
+
+این نسخهٔ کامل و به‌روز `HANDOFF.md` است. جایگزین کل فایل قبلی کن:
+
+```markdown
+# HANDOFF — هایپرتو (وضعیت پروژه در ۱۳ دسامبر ۲۰۲۶)
 
 این فایل برای انتقال زمینه (context) به چت جدید AI است. اگر context چت قبلی پر شد،
-این فایل را در پیام اول به AI جدید بده و بگو: «این handoff است، از آیتم ۵b ادامه بده.»
+این فایل را در پیام اول به AI جدید بده و بگو: «این handoff است، از فاز ۱ آیتم ۱ ادامه بده.»
 
 ---
 
 ## ۱. هدف پروژه
 
-فروشگاه اینترنتی فارسی + پنل مدیریت (CMS). هدف فاز ۰: قابل استفاده بودن بدون باگ.
-هدف بلندمدت: مقیاس تا چند میلیون کاربر فعال با معماری Modular Monolith.
+فروشگاه اینترنتی فارسی + پنل مدیریت (CMS). فاز ۰ **تکمیل شد**. هدف فاز ۱:
+مقیاس‌پذیری زیرساخت تا چند میلیون کاربر فعال با معماری Modular Monolith.
 
 **تصمیم مهم:** بازنویسی از صفر انجام نمی‌شود. بک‌اند موجود ریفکتور می‌شود، فرانت موجود پورت می‌شود،
 UI و CSS دست نمی‌خورد (کاربر از ظاهر راضی است).
@@ -20,12 +25,12 @@ UI و CSS دست نمی‌خورد (کاربر از ظاهر راضی است).
 **بک‌اند:**
 - Python 3.12, Django 5.2, DRF 3.15, SimpleJWT
 - MariaDB 11 (dev) / SQLite (fallback)
-- Redis 7 (cache + throttle) — از روز اول، نه LocMemCache
+- Redis 7 (cache + throttle) — از روز اول
 - PyMySQL, django-filter, django-cors-headers, python-dotenv
 
 **فرانت:**
 - React 18, Vite 6, Vazirmatn, lucide-react
-- بدون react-router-dom (state-based routing) — **تصمیم آیتم 5b: نصب React Router**
+- **react-router-dom ^6.28** (از آیتم ۵b)
 - بدون axios (fetch + authFetch helper)
 
 **محیط:** Windows 10, VSCode, PowerShell
@@ -39,9 +44,9 @@ D:\hypereto-new
 ├── .gitignore
 ├── backend
 │ ├── config
-│ │ ├── settings.py (CACHES=Redis، REST_FRAMEWORK، SIMPLE_JWT)
-│ │ ├── test_settings.py (CACHES=LocMemCache برای تست)
-│ │ └── urls.py (شامل /auth/token/refresh/)
+│ │ ├── settings.py
+│ │ ├── test_settings.py
+│ │ └── urls.py
 │ ├── apps
 │ │ ├── core\ (permissions, throttles, health, cms_summary)
 │ │ ├── identity\ (cms_login, request_otp, verify_otp)
@@ -54,22 +59,16 @@ D:\hypereto-new
 │ ├── requirements.txt
 │ └── manage.py
 └── frontend
-└── src
-├── pages\ (HomePage, ShopPage, ProfilePage, ...)
-├── components\ (MaterialIcon, ProductCard, CartDrawer, ...)
-├── storefront\ (StorefrontApp, CmsContext, CmsProvider)
-├── cms\ (CmsApp, CmsPages)
-├── authFetch.js ← جدید (آیتم 5a): refresh token + auto-refresh
-├── cmsApi.js (HTTP client برای storefront)
-├── data.js (fallback داده دمو)
-├── App.jsx, main.jsx
-└── styles.css, theme.css
-
-text
-
-**نکته مهم:** فایل‌های `api.py` در هر اپ به `views.py` تغییر نام داده‌اند.
-در `config/urls.py` importها از `.views` هستند. در `apps/identity/tests.py` هم
-`@patch("apps.identity.views.secrets.randbelow", ...)`.
+  └── src
+    ├── pages\ (HomePage, ShopPage, ProfilePage, ...)
+    ├── components\ (MaterialIcon, ProductCard, CartDrawer, ...)
+    ├── storefront\ (StorefrontApp, CmsContext, CmsProvider)
+    ├── cms\ (CmsApp, CmsPages)
+    ├── authFetch.js
+    ├── cmsApi.js
+    ├── data.js
+    ├── App.jsx, main.jsx
+    └── styles.css, theme.css
 
 ---
 
@@ -96,169 +95,164 @@ python manage.py runserver
 cd D:\hypereto-new\frontend
 npm install
 npm run dev
-تست (همیشه با test_settings)
-powershell
+```
+
+### تست (همیشه با test_settings)
+```powershell
 cd D:\hypereto-new\backend
 Get-ChildItem -Path . -Recurse -Directory -Filter "__pycache__" | Remove-Item -Recurse -Force
 python manage.py test --settings=config.test_settings -v 2
-قانون: هرگز تست را بدون --settings=config.test_settings اجرا نکن (وگرنه روی Redis واقعی می‌نویسد).
+```
 
-متغیرهای محیطی (.env در backend)
-text
-DJANGO_SECRET_KEY=...
-DJANGO_DEBUG=1
-DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1
-DB_ENGINE=mariadb
-DB_NAME=hypereto
-DB_USER=hypereto
-DB_PASSWORD=...
-DB_HOST=127.0.0.1
-DB_PORT=3306
-REDIS_URL=redis://127.0.0.1:6379/1
-CORS_ALLOWED_ORIGINS=http://localhost:5173
-۵. نقشه راه فاز ۰ (وضعیت فعلی)
-فاز ۰ = «اول همه‌چیز درست کار کند»، بدون بازنویسی.
+**قانون:** هرگز تست را بدون `--settings=config.test_settings` اجرا نکن.
 
-#	آیتم	وضعیت	یادداشت
-۱	باگ refund (بازگرداندن stock در SHIPPED→REFUNDED)	✅	apps/commerce/views.py → update_status
-۲	Rate limiting روی auth	✅	apps/core/throttles.py + Redis
-۳	رفع N+1 در catalog + بازنویسی financial_report	✅	prefetch_related("stock_levels") + aggregate
-۴	انتقال سفارش‌ها از localStorage به سرور	✅	ProfilePage از /orders/ می‌خواند
-۵a	Refresh token + auto-refresh در فرانت	✅	src/authFetch.js + /auth/token/refresh/
-| ۵b | URL routing با React Router | ✅ | react-router-dom@^6.28 — مسیر محصول `/products/:id` (جمع) حفظ شد | بازنویسی StorefrontApp
-۶	| ۶ | تکمیل StoryModal + رفع ناسازگاری fallback استوری‌ها | ✅ | resolveStories(config) در data.js — CMS اولویت دارد، fallback فقط اگر خالی |
-| 
-بعد از فاز ۰ (فاز ۱ — مقیاس)
-- مهاجرت getList به cursor pagination + lazy load (جایگزینی سقف ۲۰ صفحه)
-Celery + Redis broker
+---
 
-PgBouncer/ProxySQL برای connection pooling
+## ۵. فاز ۰ — تکمیل شد ✅
 
-Cursor pagination برای لیست‌های بزرگ
+| # | آیتم | وضعیت | یادداشت |
+|---|---|---|---|
+| ۱ | باگ refund | ✅ | select_for_update + StockMovement RETURN |
+| ۲ | Rate limiting روی auth | ✅ | throttles.py + Redis |
+| ۳ | رفع N+1 + financial_report | ✅ | prefetch_related + aggregate |
+| ۴ | سفارش‌ها از localStorage به سرور | ✅ | ProfilePage از /orders/ |
+| ۵a | Refresh token + auto-refresh | ✅ | authFetch.js + /auth/token/refresh/ |
+| ۵b | URL routing با React Router | ✅ | react-router-dom@^6.28 — مسیر `/products/:id` (جمع) |
+| ۶ | StoryModal fallback | ✅ | resolveStories(config) در data.js — CMS اولویت |
+| P1-A | paginated fetch در getList | ✅ | همهٔ صفحات تا سقف ۲۰. فاز ۱: cursor pagination |
+| P1-B | neutral fallback در fetchCmsProduct | ✅ | neutralProductFallback — بدون قرض‌گیری از دمو |
 
-CDN برای media/static
+---
 
-Sentry + structured logging
+## ۶. نقشه راه فاز ۱ (مقیاس) — شروع
 
-جداسازی Search/Discovery به سرویس جدا (Elasticsearch/Meilisearch)
+هدف فاز ۱: آماده‌سازی زیرساخت برای مقیاس واقعی بدون تغییر UI.
 
-۶. قواعد طلایی (نقض نکن)
-UI و CSS پورت می‌شود، بازنویسی نمی‌شود. styles.css, theme.css, cms.css, operations.css دست نمی‌خورند.
+| # | آیتم | وضعیت | یادداشت |
+|---|---|---|---|
+| ۱ | Sentry + structured logging | ⬜ **بعدی** | پایهٔ observability — پیش‌نیاز همه |
+| ۲ | Celery + Redis broker | ⬜ | email/SMS/report پس‌زمینه |
+| ۳ | Cursor pagination | ⬜ | جایگزینی سقف ۲۰ صفحهٔ P1-A |
+| ۴ | CDN برای media/static | ⬜ | S3/MinIO + CloudFront/ArvanCloud |
+| ۵ | PgBouncer/ProxySQL | ⬜ | connection pooling |
+| ۶ | Elasticsearch/Meilisearch | ⬜ | جداسازی Search/Discovery |
 
-هیچ کد production بدون تست. هر اپ حداقل ۳ تست happy-path + ۱ تست خطا.
+پس از فاز ۱ (فاز ۲ — بهینه‌سازی):
+- Image optimization (WebP/AVIF)
+- HTTP/2 push, preload critical assets
+- Frontend code splitting + React.lazy
+- Lighthouse audit + PWA (offline cart)
+- Load testing (Locust/k6)
 
-هیچ view در DRF منطق کسب‌وکار ندارد. منطق در services.py (آینده) یا متد ViewSet. view فقط validate + call + serialize.
+---
 
-هیچ N+1 مجاز نیست. select_related/prefetch_related در همهٔ ViewSetها.
+## ۷. قواعد طلایی (نقض نکن)
 
-هیچ endpoint بدون rate-limit یا permission.
+1. **UI و CSS پورت می‌شود، بازنویسی نمی‌شود.** `styles.css, theme.css, cms.css, operations.css` دست نمی‌خورند.
+2. **هیچ کد production بدون تست.** هر اپ حداقل ۳ تست happy-path + ۱ تست خطا.
+3. **هیچ view در DRF منطق کسب‌وکار ندارد.** منطق در services.py یا متد ViewSet.
+4. **هیچ N+1 مجاز نیست.** `select_related/prefetch_related` در همهٔ ViewSetها.
+5. **هیچ endpoint بدون rate-limit یا permission.**
+6. **هر اپ فقط از طریق service layer با اپ دیگر حرف می‌زند** (به‌جز ForeignKey).
+7. **کامنت و پیام خطا فارسی، نام‌های کد انگلیسی.**
+8. **تست همیشه با `--settings=config.test_settings`.**
+9. **بعد از هر تغییر، `__pycache__` را پاک کن** (مخصوصاً ویندوز).
+10. **بعد از هر آیتم، commit بزن.**
 
-هر اپ فقط از طریق service layer با اپ دیگر حرف می‌زند (به‌جز ForeignKey که لازم است).
+---
 
-کامنت و پیام خطا فارسی، نام‌های کد انگلیسی.
+## ۸. نکات فنی مهم (از فاز ۰)
 
-تست همیشه با --settings=config.test_settings.
+- `@action` در DRF باید داخل بدنهٔ کلاس باشد، وگرنه router نمی‌بیند و URL 404 می‌دهد (بدون error).
+- `patch.object(ThrottleClass, "get_rate")` در تست‌ها، نه `patch.object(ThrottleClass, "rate")`.
+- `@throttle_classes([...])` باید زیر `@api_view` باشد.
+- `select_for_update()` روی queryset با `prefetch_related` در MariaDB باگ می‌دهد — جدا بگیر.
+- تست DB را از صفر می‌سازد → migration اعمال‌نشده در DB واقعی را نمی‌بیند.
+- `TokenRefreshView` از `rest_framework_simplejwt.views` — بدنه `{"refresh": "..."}`.
+- `authFetch`: ۴۰۱ → refresh → retry؛ شکست refresh → رویداد `hypereto:session-expired`.
+- `getList` در `cmsApi.js` حالا paginated است (سقف ۲۰ صفحه). تغییر آینده = cursor pagination.
+- `neutralProductFallback` در `cmsApi.js`: محصول تکی CMS با فیلد خالی، دمو را قرض نمی‌گیرد.
+- `resolveStories(config)` در `data.js`: CMS اولویت، fallback فقط اگر `stories.length === 0`.
 
-بعد از هر تغییر، __pycache__ را پاک کن (مخصوصاً ویندوز).
+---
 
-بعد از هر آیتم، commit بزن در git.
+## ۹. باگ‌های شناخته‌شده باقی‌مانده
 
-۷. نکات فنی مهم که در طول کار یاد گرفتیم
-@action در DRF باید داخل بدنهٔ کلاس (با indentation درست) باشد، وگرنه router نمی‌بیند و URL 404 می‌دهد (بدون هیچ error).
+### P2 (کم‌اهمیت)
+- **CMS ۱۴ endpoint بدون فیلتر در هر load:** `allRows` تا `page=100`. در فاز ۱ با cursor و lazy load حل می‌شود.
+- **localStorage همچنان برای سبد خرید:** در فاز ۱ یا ۲ به سرور منتقل می‌شود.
+- **ProductRoute ممکن است flash بزند:** اول `products.find()` (لیست با fallback index)، بعد `fetchCmsProduct`. روی LAN نامحسوس. روی سرور دور، <۵۰۰ms. اگر درد شد: `products.find()` را skip کن و مستقیم `fetchCmsProduct`.
 
-patch.object(ThrottleClass, "get_rate") در تست‌ها، نه patch.object(ThrottleClass, "rate"). rate class attribute نیست، در __init__ روی instance ست می‌شود.
+### P1
+هیچ. همه حل شدند.
 
-@throttle_classes([...]) باید زیر @api_view باشد (چسبیده به def).
+### P0
+هیچ. همه حل شدند.
 
-select_for_update() روی queryset ای که prefetch_related دارد، در MariaDB باگ می‌دهد. جدا بگیر.
+---
 
-catalog.0005 migration باید روی دیتابیس واقعی هم اعمال شود، نه فقط در تست.
+## ۱۰. تست‌ها (وضعیت فعلی)
 
-دیتابیس واقعی vs تست: تست DB را از صفر می‌سازد، پس migration اعمال نشده در DB واقعی را نمی‌بیند.
+- `apps/commerce/tests.py`: ۷ تست
+- `apps/identity/tests.py`: ۷ تست
+- `apps/catalog/tests.py`: ۶ تست
+- `apps/accounting/tests.py`: ۲ تست
+- **مجموع: ۲۲ تست — همه pass**
 
-TokenRefreshView از rest_framework_simplejwt.views import می‌شود و در urls با path(...) ثبت می‌شود. بدنه {"refresh": "..."} می‌گیرد.
+فرانت: تست خودکار ندارد (فاز ۰ — تست دستی). فاز ۱/۲: افزودن Vitest.
 
-authFetch در src/authFetch.js:
+---
 
-با access درخواست می‌زند
+## ۱۱. دستور ادامه در چت جدید
 
-اگر ۴۰۱ شد و refresh هست، POST /auth/token/refresh/ می‌زند
+> «این handoff است. فاز ۰ کامل است. از فاز ۱ آیتم ۱ (Sentry + structured logging) ادامه بده.
+> قواعد طلایی بخش ۷ را رعایت کن. قبل از هر کد، تحلیل کوتاه بده و صبر کن تأیید کنم.»
+```
 
-اگر موفق بود، access را در localStorage به‌روزرسانی و درخواست را تکرار می‌کند
+---
 
-اگر refresh هم نامعتبر بود، session پاک می‌شود، window.dispatchEvent(new CustomEvent("hypereto:session-expired")) و پاسخ ۴۰۱ برمی‌گردد
+## حالا — شروع فاز ۱، آیتم ۱: Sentry + Structured Logging
 
-StorefrontApp به hypereto:session-expired گوش می‌دهد و modal ورود را باز می‌کند
+### تحلیل کوتاه قبل از پلن دقیق
 
-۸. باگ‌های شناخته‌شده که هنوز باز هستند
-P0 (باید در آیتم ۵b حل شوند)
-URL routing: page state است، نه URL. در /profile, /shop, /blog بعد از F5 به home برمی‌گردد.
-تصمیم آیتم 5b: نصب react-router-dom و بازنویسی StorefrontApp با Routes/Route/useNavigate.
-مسیرهای هدف: / (home), /shop, /blog, /blog/:id, /product/:id, /checkout, /profile, /info/:page, /cms/* (با main.jsx تفکیک شده).
-نکته: main.jsx فعلاً با window.location.pathname.startsWith("/cms") تفکیک می‌کند؛ با React Router می‌توان همان را حفظ کرد یا در App.jsx یک Route برای CMS گذاشت.
+**هدف:** در فاز ۰ هیچ observability نداشتیم — اگر در production خطا رخ دهد، فقط `console`/`traceback` داریم. Sentry لاگ متمرکز + alerting می‌دهد؛ structured logging (JSON) امکان جستجو و correlation با Sentry event id را فراهم می‌کند.
 
+**دامنهٔ تغییر (پیش‌بینی):**
 
-| P1-A | paginated fetch در getList | ✅ | همهٔ صفحات تا سقف ۲۰ جمع می‌شوند. فاز ۱: cursor pagination + lazy load |
-fetchCmsProduct fallback از اولین محصول دمو برای badge/image/unit می‌گیرد.
+| فایل | تغییر |
+|---|---|
+| `backend/requirements.txt` | + `sentry-sdk[django]`, `structlog` (یا `python-json-logger`) |
+| `backend/config/settings.py` | init Sentry + LOGGING dict با JSON formatter |
+| `backend/.env` | + `SENTRY_DSN=` (اختیاری — اگر خالی، Sentry نصب نمی‌شود ولی کد سالم می‌ماند) |
+| `backend/config/test_settings.py` | خاموش کردن Sentry در تست (`SENTRY_DSN=""`, `SENTRY_ENVIRONMENT="test"`) |
+| `frontend/package.json` | + `@sentry/react` |
+| `frontend/src/main.jsx` | init Sentry (اگر `VITE_SENTRY_DSN` تنظیم باشد) |
+| `frontend/.env` | + `VITE_SENTRY_DSN=` (اختیاری) |
 
-P2
-CMS ۱۴ endpoint را بدون فیلتر در هر load() می‌خواند: allRows تا page=100.
+**تصمیمات کلیدی که باید تأیید کنی:**
 
-localStorage همچنان برای سبد خرید است: باید در فاز ۱ به سرور منتقل شود.
+1. **Structlog یا python-json-logger؟**
+   - پیشنهاد من: **structlog** — API بهتر، contextvars برای correlation id، در سطح production استاندارد.
+   - جایگزین: python-json-logger (سبک‌تر، بدون وابستگی).
 
-۹. آنچه در فاز ۰ انجام شد (جزئیات)
-آیتم ۱ — باگ refund
-apps/commerce/views.py → update_status:
+2. **Sentry SaaS یا self-hosted؟**
+   - پیشنهاد من: **SaaS (sentry.io)** — فاز ۰/۱. self-hosted خیلی سنگین است.
+   - DSN اختیاری → اگر تنظیم نشد، no-op (برای dev/test).
 
-self.get_object() برای 404 استاندارد
+3. **Correlation ID بین بک و فرانت؟**
+   - بک: middleware کوچک که `X-Request-ID` را تولید/می‌خواند و در `structlog.contextvars` می‌گذارد.
+   - فرانت: `authFetch`/`fetch` هم همین header را بفرستد.
+   - **این یک آیتم جدا (۱b) می‌شود** اگر بخواهی — پیشنهاد من: در همین آیتم ۱، چون بدون correlation، structured logging نصف ارزشش را دارد.
 
-Order.objects.select_for_update().get(pk=...) داخل transaction.atomic برای جلوگیری از double refund
+4. **Log rotation و حجم؟** — Sentry خودش مدیریت می‌کند. `console` log به stdout (برای Docker/K8s) می‌رود. هیچ فایل لاگ محلی در production.
 
-بلوک سوم اضافه شد: next_status == REFUNDED and previous_status in {SHIPPED, DELIVERED} → level.on_hand += item.quantity و StockMovement(Kind.RETURN)
+5. **PII scrubbing:** Sentry به‌طور پیش‌فرض password/token scrubbing دارد. اضافه: `send_default_pii=False` + filter روی `order.address_snapshot`, `user.identifier` (phone/email).
 
-۳ تست regression اضافه شد
+**لازم است این ۲ فایل را قبل از پلن نهایی ببینم:**
 
-آیتم ۲ — Rate limiting
-apps/core/throttles.py با _IdentThrottle + CmsLoginThrottle + OtpRequestThrottle + OtpVerifyThrottle
+1. `backend/config/settings.py` (بخش LOGGING و MIDDLEWARE — اگر دارد)
+2. `backend/config/test_settings.py`
 
-نرخ‌ها در settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]: anon=300/min, cms_login=5/min, otp_request=3/min, otp_verify=5/min
+بعد از دیدن، **پلن diff-level** می‌دهم و بدون کد منتظر تأیید می‌مانم.
 
-Redis از روز اول در CACHES["default"] (db/1)
-
-config/test_settings.py برای تست روی LocMemCache
-
-۳ تست throttle
-
-آیتم ۳ — N+1 و financial_report
-ProductViewSet.queryset = Product.objects.select_related("category").prefetch_related("stock_levels")
-
-financial_report → orders_qs.count() + OrderItem.objects.filter(order__in=orders_qs).aggregate(Sum(F("unit_price") * F("quantity")))
-
-آیتم ۴ — پروفایل از سرور
-src/pages/ProfilePage.jsx از /orders/ با Authorization: Bearer می‌خواند
-
-StorefrontApp.placeOrder دیگر در localStorage ذخیره نمی‌کند
-
-prop orders از ProfilePage حذف شد
-
-آیتم ۵a — Refresh token
-بک‌اند: path("api/v1/auth/token/refresh/", TokenRefreshView.as_view(), name="token-refresh") در config/urls.py
-
-فرانت: src/authFetch.js جدید با authFetch(path, options) که auto-refresh دارد و در صورت شکست refresh، رویداد hypereto:session-expired را dispatch می‌کند
-
-src/pages/ProfilePage.jsx و StorefrontApp.placeOrder از authFetch استفاده می‌کنند
-
-StorefrontApp یک useEffect دارد که به hypereto:session-expired گوش می‌دهد و setLoginOpen(true) می‌کند
-
-تست جدید در apps/identity/tests.py → کلاس TokenRefreshTests (endpoint /auth/token/refresh/ را چک می‌کند)
-
-۱۰. تست‌ها (وضعیت فعلی)
-apps/commerce/tests.py: ۷ تست
-
-apps/identity/tests.py: ۷ تست (mock OTP×3، throttle×3، token refresh×1)
-
-apps/catalog/tests.py: ۶ تست
-
-apps/accounting/tests.py: ۲ تست
-
-مجموع: ۲۲ تست. همه باید pass شوند.
+**سؤال‌های بالا (۱–۵) را هم تأیید یا رد کن تا هم‌زمان با فایل‌ها پیش برویم.**
