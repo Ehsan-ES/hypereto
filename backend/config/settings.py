@@ -164,6 +164,27 @@ SIMPLE_JWT = {
     "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
 }
 
+# --- Celery ---
+# Broker روی Redis db/2، result backend روی db/3 (CACHES روی db/1 است).
+# اگر REDIS_URL را عوض کردی، این دو هم باید جدا تنظیم شوند یا از همان میزبان با db متفاوت.
+CELERY_BROKER_URL = os.getenv("CELERY_BROKER_URL", "redis://127.0.0.1:6379/2")
+CELERY_RESULT_BACKEND = os.getenv("CELERY_RESULT_BACKEND", "redis://127.0.0.1:6379/3")
+
+CELERY_ACCEPT_CONTENT = ["json"]
+CELERY_TASK_SERIALIZER = "json"
+CELERY_RESULT_SERIALIZER = "json"
+CELERY_TIMEZONE = "Asia/Tehran"
+CELERY_TASK_TRACK_STARTED = True
+CELERY_TASK_TIME_LIMIT = 60
+CELERY_TASK_SOFT_TIME_LIMIT = 30
+CELERY_TASK_ALWAYS_EAGER = False  # در تست True می‌شود
+CELERY_TASK_EAGER_PROPAGATES = True
+CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+
+# structlog فرمت لاگ worker را از دست ندهد
+CELERY_WORKER_HIJACK_ROOT_LOGGER = False
+CELERY_WORKER_REDIRECT_STDOUTS = False
+
 # --- Logging ---
 # در production (DEBUG=0) JSON برای log aggregator؛ در dev خوانا برای انسان.
 _LOG_FORMATTER = "json_formatter" if not DEBUG else "plain_console"

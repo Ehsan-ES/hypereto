@@ -9,3 +9,4 @@ redis>=5.0,<6
 hiredis>=2.0,<3
 sentry-sdk[django]>=2.20,<3
 django-structlog>=8.0,<10
+celery[redis]>=5.4,<6
