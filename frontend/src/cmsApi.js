@@ -30,9 +30,7 @@ const neutralProductFallback = {
   badge: "",
 };
 
-// همهٔ صفحات لیست را تا سقف امن جمع می‌کند تا با pagination DRF سازگار باشد.
-// اگر API غیر صفحه‌بندی‌شده بود (آرایه برگرداند) همان آرایه را بدون overhead برمی‌گرداند.
-// TODO فاز ۱: جایگزینی با cursor pagination + lazy load در فروشگاه.
+
 async function getList(path, { maxPages = 20 } = {}) {
   const all = [];
   let url = `${API_BASE_URL}/${path}`;
@@ -48,6 +46,12 @@ async function getList(path, { maxPages = 20 } = {}) {
     all.push(...(payload.results || []));
     url = payload.next || null;
     pages += 1;
+  }
+  if (url) {
+    console.warn(
+      `[cmsApi] getList("${path}") hit maxPages=${maxPages} at ${all.length} items. ` +
+      `Consider increasing maxPages or migrating to lazy load (phase 2).`
+    );
   }
   return all;
 }

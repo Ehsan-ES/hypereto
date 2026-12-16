@@ -93,3 +93,73 @@ class CatalogApiTests(TestCase):
         response = self.client.get(f"/api/v1/products/{product.id}/")
         self.assertEqual(response.status_code, 200)
         self.assertFalse(response.data["is_available"])
+
+
+class ProductCursorPaginationTests(TestCase):
+    """Cursor pagination برای anonymous — staff همچنان PageNumber دارد."""
+
+    def setUp(self):
+        self.category = Category.objects.create(name="لبنیات", slug="dairy")
+        self.client = APIClient()
+
+    def _make_products(self, count, prefix="prod"):
+        return [
+            Product.objects.create(
+                category=self.category,
+                name=f"محصول {prefix} {i}",
+                slug=f"{prefix}-{i}",
+                sku=f"{prefix.upper()}-{i:03d}",
+                price=1000 + i,
+            )
+            for i in range(count)
+        ]
+
+    def test_anonymous_list_uses_cursor_pagination(self):
+        """anonymous → CursorPagination: بدون count، دارای next/previous/results."""
+        self._make_products(3)
+        response = self.client.get("/api/v1/products/")
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("count", response.data)
+        self.assertIn("next", response.data)
+        self.assertIn("previous", response.data)
+        self.assertIn("results", response.data)
+        self.assertEqual(len(response.data["results"]), 3)
+
+    def test_staff_list_uses_page_number_pagination(self):
+        """staff → PageNumberPagination: دارای count (CMS admin سالم)."""
+        self._make_products(3)
+        staff = get_user_model().objects.create_user(
+            username="pg-staff", password="local-test", is_staff=True,
+        )
+        self.client.force_authenticate(staff)
+        response = self.client.get("/api/v1/products/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("count", response.data)
+        self.assertEqual(response.data["count"], 3)
+
+    def test_anonymous_can_follow_cursor_next(self):
+        """با ۲۵ محصول (page_size=24)، next وجود دارد و صفحهٔ دوم یک آیتم دارد."""
+        self._make_products(25)
+        first = self.client.get("/api/v1/products/")
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(len(first.data["results"]), 24)
+        self.assertIsNotNone(first.data["next"])
+        self.assertIn("cursor=", first.data["next"])
+
+        second = self.client.get(first.data["next"])
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(len(second.data["results"]), 1)
+        self.assertIsNone(second.data["next"])
+
+        first_ids = {item["id"] for item in first.data["results"]}
+        second_ids = {item["id"] for item in second.data["results"]}
+        self.assertEqual(first_ids & second_ids, set())
+
+    def test_cursor_ordering_is_newest_first(self):
+        """با ordering='-id'، جدیدترین محصول اول لیست بیاید."""
+        items = self._make_products(3)
+        response = self.client.get("/api/v1/products/")
+        self.assertEqual(response.status_code, 200)
+        result_ids = [item["id"] for item in response.data["results"]]
+        self.assertEqual(result_ids, sorted(result_ids, reverse=True))
+        self.assertEqual(result_ids[0], max(items, key=lambda p: p.id).id)

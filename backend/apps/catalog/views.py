@@ -1,10 +1,25 @@
 from django.db import transaction
 from rest_framework import filters, viewsets
 from rest_framework.exceptions import ValidationError
+from rest_framework.pagination import CursorPagination, PageNumberPagination
 from rest_framework.response import Response
 from apps.inventory.models import StockLevel, StockMovement
 from .models import Category, Product
 from .serializers import CategorySerializer, ProductSerializer
+
+
+class ProductCursorPagination(CursorPagination):
+    """Cursor pagination برای لیست محصولات storefront (غیر staff).
+
+    ordering = "-id" → جدیدترین محصول اول.
+    مزیت نسبت به PageNumber: بدون OFFSET روی DBهای بزرگ، ثبات نتیجه هنگام
+    اضافه/حذف محصول در میانهٔ صفحه‌بندی.
+
+    Staff (CMS admin) از PageNumberPagination استفاده می‌کند — ?page=N و count
+    آن دست‌نخورده می‌ماند (بخش get_paginator در ProductViewSet).
+    """
+    page_size = 24
+    ordering = "-id"
 
 
 class CategoryViewSet(viewsets.ModelViewSet):
@@ -34,6 +49,17 @@ class ProductViewSet(viewsets.ModelViewSet):
     search_fields = ["name", "description", "sku", "category__name"]
     ordering_fields = ["price", "created_at", "name"]
     filterset_fields = ["category", "is_featured"]
+    pagination_class = ProductCursorPagination
+
+    def get_paginator(self):
+        """Staff → PageNumberPagination (CMS admin). غیر staff → CursorPagination.
+
+        این تفکیک باعث می‌شود CMS admin (?page=N، count) کاملاً دست‌نخورده
+        بماند و فقط storefront (anonymous) از cursor استفاده کند.
+        """
+        if self.request.user and self.request.user.is_staff:
+            return PageNumberPagination()
+        return super().get_paginator()
 
     def get_queryset(self):
         queryset = super().get_queryset()
