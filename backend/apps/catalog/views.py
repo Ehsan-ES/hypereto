@@ -1,5 +1,6 @@
 from django.db import transaction
 from rest_framework import filters, viewsets
+from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.exceptions import ValidationError
 from rest_framework.pagination import CursorPagination, PageNumberPagination
 from rest_framework.response import Response
@@ -45,21 +46,22 @@ class CategoryViewSet(viewsets.ModelViewSet):
 class ProductViewSet(viewsets.ModelViewSet):
     queryset = Product.objects.select_related("category").prefetch_related("stock_levels")
     serializer_class = ProductSerializer
-    filter_backends = [filters.SearchFilter, filters.OrderingFilter]
-    search_fields = ["name", "description", "sku", "category__name"]
+    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
+    search_fields = ["name", "description", "sku", "category__name", "brand"]
     ordering_fields = ["price", "created_at", "name"]
-    filterset_fields = ["category", "is_featured"]
+    filterset_fields = ["category", "is_featured", "brand"]
     pagination_class = ProductCursorPagination
 
-    def get_paginator(self):
-        """Staff → PageNumberPagination (CMS admin). غیر staff → CursorPagination.
-
-        این تفکیک باعث می‌شود CMS admin (?page=N، count) کاملاً دست‌نخورده
-        بماند و فقط storefront (anonymous) از cursor استفاده کند.
-        """
-        if self.request.user and self.request.user.is_staff:
-            return PageNumberPagination()
-        return super().get_paginator()
+    @property
+    def paginator(self):
+        """staff → PageNumberPagination (CMS admin، دارای count).
+        غیر staff → ProductCursorPagination (storefront، سریع، بدون count)."""
+        if not hasattr(self, "_paginator"):
+            if self.request.user and self.request.user.is_staff:
+                self._paginator = PageNumberPagination()
+            else:
+                self._paginator = ProductCursorPagination()
+        return self._paginator
 
     def get_queryset(self):
         queryset = super().get_queryset()

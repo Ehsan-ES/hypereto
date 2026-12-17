@@ -7,6 +7,7 @@ import CmsApp from "./cms/CmsApp.jsx";
 import "@fontsource-variable/vazirmatn";
 import "./styles.css";
 import "./theme.css";
+import "./home-v2.css";
 
 const SENTRY_DSN = import.meta.env.VITE_SENTRY_DSN?.trim();
 if (SENTRY_DSN) {

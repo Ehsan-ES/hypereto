@@ -60,9 +60,6 @@ function InfoRoute({ openPage }) {
 export default function StorefrontApp() {
   const cms = useCmsData();
   const navigate = useNavigate();
-  const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("همه دسته‌ها");
-  const [sort, setSort] = useState("پیشنهاد هایپرتو");
   const [cart, setCart] = useState(() => readLocal("hypereto_cart", {}));
   const [dark, setDark] = useState(false);
   const [sidebar, setSidebar] = useState(true);
@@ -172,19 +169,17 @@ export default function StorefrontApp() {
   const theme = cms.config.theme || {};
   return <div className={dark ? "app dark" : "app"} style={{ "--brand-red": theme.primary || "#e63946", "--accent-yellow": theme.yellow || "#fcbf49", "--accent-orange": theme.orange || "#fca311", "--accent-pink": theme.pink || "#ef476f", "--accent-lilac": theme.lilac || "#e0aaff", "--accent-gold": theme.gold || "#ffd60a" }}>
     <a className="top-banner" href="#offers"><span className="banner-spark">✳</span> ارسال رایگان برای خریدهای بالای ۷۰۰ هزار تومان <span>همین حالا خرید کن</span><MaterialIcon name="arrow_back" size={15} /></a>
-    <SiteHeader cartCount={cartCount} query={query} setQuery={setQuery} category={category} setCategory={setCategory} openPage={openPage} onAccount={() => user ? openPage("profile") : setLoginOpen(true)} onCart={() => setCartOpen(true)} signedIn={Boolean(user)} />
+    <SiteHeader cartCount={cartCount} openPage={openPage} onAccount={() => user ? openPage("profile") : setLoginOpen(true)} onCart={() => setCartOpen(true)} signedIn={Boolean(user)} />
     <SiteNavbar openPage={openPage} dark={dark} setDark={setDark} cartCount={cartCount} onCart={() => setCartOpen(true)} />
     <Routes>
-      <Route path="/" element={<HomePage changeCart={changeCart} cart={cart} openPage={openPage} setSelectedProduct={openProduct} setQuickViewProduct={setSelectedProduct} setActiveStoryIndex={setActiveStoryIndex} />} />
-      <Route path="/shop" element={<ShopPage changeCart={changeCart} cart={cart} onViewProduct={openProduct} onQuickView={setSelectedProduct} category={category} setCategory={setCategory} sort={sort} setSort={setSort} query={query} setQuery={setQuery} />} />
+      <Route path="/" element={<HomePage changeCart={changeCart} cart={cart} setSelectedProduct={openProduct} setQuickViewProduct={setSelectedProduct} />} />      <Route path="/shop" element={<ShopPage changeCart={changeCart} cart={cart} onViewProduct={openProduct} onQuickView={setSelectedProduct} />} />
       <Route path="/blog" element={<BlogRoute blogs={cms.blogs} />} />
       <Route path="/blog/:id" element={<BlogRoute blogs={cms.blogs} />} />
       <Route path="/products/:id" element={<ProductRoute products={cms.products} cart={cart} changeCart={changeCart} onOpenProduct={openProduct} onShop={() => openPage("shop")} />} />
       <Route path="/checkout" element={<CheckoutPage user={user} items={cartItems} cart={cart} subtotal={subtotal} shipping={shipping} onRequireLogin={() => setLoginOpen(true)} onPlaceOrder={placeOrder} onCart={() => setCartOpen(true)} onFinish={() => openPage("home")} />} />
       <Route path="/profile" element={<ProfilePage user={user} onLogout={logout} onShop={() => openPage("shop")} />} />
       <Route path="/info/:page" element={<InfoRoute openPage={openPage} />} />
-      <Route path="*" element={<HomePage changeCart={changeCart} cart={cart} openPage={openPage} setSelectedProduct={openProduct} setQuickViewProduct={setSelectedProduct} setActiveStoryIndex={setActiveStoryIndex} />} />
-    </Routes>
+      <Route path="*" element={<HomePage changeCart={changeCart} cart={cart} setSelectedProduct={openProduct} setQuickViewProduct={setSelectedProduct} />} />    </Routes>
     <SiteFooter openPage={openPage} />
     {selectedProduct && <ProductDetailModal product={selectedProduct} quantity={cart[selectedProduct.id] || 0} onClose={() => setSelectedProduct(null)} onQuantityChange={(delta) => changeCart(selectedProduct.id, delta)} />}
     {cartOpen && <CartDrawer items={cartItems} cart={cart} subtotal={subtotal} shipping={shipping} onClose={() => setCartOpen(false)} onQuantityChange={changeCart} onCheckout={() => { setCartOpen(false); openPage("checkout"); }} onShop={() => { setCartOpen(false); openPage("shop"); }} />}

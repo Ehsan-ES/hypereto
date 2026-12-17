@@ -1,22 +1,21 @@
-# HANDOFF نهایی — فاز ۰ بسته شد ✅
-
-این نسخهٔ کامل و به‌روز `HANDOFF.md` است. جایگزین کل فایل قبلی کن:
+# ۱. HANDOFF به‌روز (کل فایل را جایگزین کن)
 
 ```markdown
-# HANDOFF — هایپرتو (وضعیت پروژه در ۱۳ دسامبر ۲۰۲۶)
+# HANDOFF — هایپرتو (وضعیت پروژه در ۱۶ دسامبر ۲۰۲۶)
 
 این فایل برای انتقال زمینه (context) به چت جدید AI است. اگر context چت قبلی پر شد،
-این فایل را در پیام اول به AI جدید بده و بگو: «این handoff است، از فاز ۱ آیتم ۱ ادامه بده.»
+این فایل را در پیام اول به AI جدید بده و بگو: «این handoff است، از فاز ۱ آیتم ۴ (بازطراحی HomePage) ادامه بده.»
 
 ---
 
 ## ۱. هدف پروژه
 
-فروشگاه اینترنتی فارسی + پنل مدیریت (CMS). فاز ۰ **تکمیل شد**. هدف فاز ۱:
-مقیاس‌پذیری زیرساخت تا چند میلیون کاربر فعال با معماری Modular Monolith.
+فروشگاه اینترنتی فارسی + پنل مدیریت (CMS). فاز ۰ تکمیل شد. فاز ۱ در حال انجام
+(observability و celery و cursor pagination تمام). **آیتم بعدی: بازطراحی HomePage v2.**
 
-**تصمیم مهم:** بازنویسی از صفر انجام نمی‌شود. بک‌اند موجود ریفکتور می‌شود، فرانت موجود پورت می‌شود،
-UI و CSS دست نمی‌خورد (کاربر از ظاهر راضی است).
+**تصمیم مهم:** بازنویسی از صفر انجام نمی‌شود. بک‌اند ریفکتور، فرانت پورت.
+UI/CSS در فاز ۰ دست‌نخورده بود؛ **ولی کاربر تصمیم گرفت HomePage در فاز ۱ بازطراحی شود**
+(قانون طلایی «UI دست نمی‌خورد» برای HomePage لغو شد — بقیه صفحات همچنان دست‌نخورده).
 
 ---
 
@@ -25,13 +24,16 @@ UI و CSS دست نمی‌خورد (کاربر از ظاهر راضی است).
 **بک‌اند:**
 - Python 3.12, Django 5.2, DRF 3.15, SimpleJWT
 - MariaDB 11 (dev) / SQLite (fallback)
-- Redis 7 (cache + throttle) — از روز اول
+- Redis 7 (cache db/1, celery broker db/2, celery result db/3)
+- Celery 5.4 + Redis broker
+- sentry-sdk[django] + django-structlog (observability)
 - PyMySQL, django-filter, django-cors-headers, python-dotenv
 
 **فرانت:**
 - React 18, Vite 6, Vazirmatn, lucide-react
-- **react-router-dom ^6.28** (از آیتم ۵b)
-- بدون axios (fetch + authFetch helper)
+- **react-router-dom ^6.28** (آیتم ۵b)
+- **@sentry/react ^8.40** (آیتم ۱ فاز ۱)
+- بدون axios (fetch + authFetch + X-Request-ID)
 
 **محیط:** Windows 10, VSCode, PowerShell
 
@@ -44,14 +46,16 @@ D:\hypereto-new
 ├── .gitignore
 ├── backend
 │ ├── config
-│ │ ├── settings.py
-│ │ ├── test_settings.py
+│ │ ├── settings.py (Sentry, structlog, Celery, CORS, REST_FRAMEWORK)
+│ │ ├── test_settings.py (LocMemCache, Sentry off, Celery eager)
+│ │ ├── celery.py (Celery app, namespace=CELERY)
+│ │ ├── __init__.py (imports celery_app)
 │ │ └── urls.py
 │ ├── apps
-│ │ ├── core\ (permissions, throttles, health, cms_summary)
-│ │ ├── identity\ (cms_login, request_otp, verify_otp)
-│ │ ├── catalog\ (Category, Product)
-│ │ ├── content\ (BlogPost, ContentBlock, cms_media)
+│ │ ├── core\ (permissions, throttles, health, cms_summary, middleware.py: RequestIDMiddleware, tasks.py: debug_task)
+│ │ ├── identity\ (cms_login, request_otp, verify_otp) — OTP mock، بدون مدل
+│ │ ├── catalog\ (Category.parent، Product.brand، ProductCursorPagination)
+│ │ ├── content\ (BlogPost, ContentBlock JSONField)
 │ │ ├── commerce\ (Order, OrderItem)
 │ │ ├── inventory\ (StockLevel, StockMovement)
 │ │ ├── fulfillment\ (Shipment, DeliverySlot)
@@ -61,43 +65,43 @@ D:\hypereto-new
 └── frontend
   └── src
     ├── pages\ (HomePage, ShopPage, ProfilePage, ...)
-    ├── components\ (MaterialIcon, ProductCard, CartDrawer, ...)
+    ├── components\ (MaterialIcon, ProductCard, CartDrawer, SiteHeader, SiteNavbar, SiteFooter, ...)
     ├── storefront\ (StorefrontApp, CmsContext, CmsProvider)
     ├── cms\ (CmsApp, CmsPages)
     ├── authFetch.js
     ├── cmsApi.js
     ├── data.js
-    ├── App.jsx, main.jsx
-    └── styles.css, theme.css
+    ├── App.jsx, main.jsx (Sentry + BrowserRouter + ErrorBoundary)
+    ├── styles.css, theme.css, cms.css, operations.css
+    └── (آینده: home-v2.css)
 
 ---
 
-## ۴. راه‌اندازی در محیط جدید
+## ۴. راه‌اندازی
 
 ### پیش‌نیازها
-- Python 3.12+, Node 18+, Redis (Docker یا Memurai), MariaDB 11 (یا SQLite)
+- Python 3.12+, Node 18+, Redis (Docker), MariaDB 11 (یا SQLite)
 
 ### اجرا
 ```powershell
 # Redis
-docker run -d --name hypereto-redis -p 6379:6379 redis:7-alpine
+docker start hypereto-redis
 
 # بک‌اند
 cd D:\hypereto-new\backend
-python -m venv venv
 venv\Scripts\activate
-pip install -r requirements.txt
 python manage.py migrate
-python manage.py createsuperuser
 python manage.py runserver
 
-# فرانت (ترمینال دیگر)
+# worker (ترمینال دوم، ویندوز نیاز به --pool=solo)
+celery -A config worker -l info --pool=solo
+
+# فرانت (ترمینال سوم)
 cd D:\hypereto-new\frontend
-npm install
 npm run dev
 ```
 
-### تست (همیشه با test_settings)
+### تست
 ```powershell
 cd D:\hypereto-new\backend
 Get-ChildItem -Path . -Recurse -Directory -Filter "__pycache__" | Remove-Item -Recurse -Force
@@ -110,149 +114,178 @@ python manage.py test --settings=config.test_settings -v 2
 
 ## ۵. فاز ۰ — تکمیل شد ✅
 
-| # | آیتم | وضعیت | یادداشت |
-|---|---|---|---|
-| ۱ | باگ refund | ✅ | select_for_update + StockMovement RETURN |
-| ۲ | Rate limiting روی auth | ✅ | throttles.py + Redis |
-| ۳ | رفع N+1 + financial_report | ✅ | prefetch_related + aggregate |
-| ۴ | سفارش‌ها از localStorage به سرور | ✅ | ProfilePage از /orders/ |
-| ۵a | Refresh token + auto-refresh | ✅ | authFetch.js + /auth/token/refresh/ |
-| ۵b | URL routing با React Router | ✅ | react-router-dom@^6.28 — مسیر `/products/:id` (جمع) |
-| ۶ | StoryModal fallback | ✅ | resolveStories(config) در data.js — CMS اولویت |
-| P1-A | paginated fetch در getList | ✅ | همهٔ صفحات تا سقف ۲۰. فاز ۱: cursor pagination |
-| P1-B | neutral fallback در fetchCmsProduct | ✅ | neutralProductFallback — بدون قرض‌گیری از دمو |
+| # | آیتم | وضعیت |
+|---|---|---|
+| ۱ | باگ refund | ✅ |
+| ۲ | Rate limiting روی auth | ✅ |
+| ۳ | رفع N+1 + financial_report | ✅ |
+| ۴ | سفارش‌ها از localStorage به سرور | ✅ |
+| ۵a | Refresh token + auto-refresh | ✅ |
+| ۵b | URL routing با React Router | ✅ |
+| ۶ | StoryModal fallback (resolveStories) | ✅ |
+| P1-A | paginated fetch در getList | ✅ |
+| P1-B | neutral fallback در fetchCmsProduct | ✅ |
 
 ---
 
-## ۶. نقشه راه فاز ۱ (مقیاس) — شروع
-
-هدف فاز ۱: آماده‌سازی زیرساخت برای مقیاس واقعی بدون تغییر UI.
+## ۶. فاز ۱ (مقیاس) — در حال انجام
 
 | # | آیتم | وضعیت | یادداشت |
 |---|---|---|---|
-| ۱ | Sentry + structured logging | ⬜ **بعدی** | پایهٔ observability — پیش‌نیاز همه |
-| ۲ | Celery + Redis broker | ⬜ | email/SMS/report پس‌زمینه |
-| ۳ | Cursor pagination | ⬜ | جایگزینی سقف ۲۰ صفحهٔ P1-A |
-| ۴ | CDN برای media/static | ⬜ | S3/MinIO + CloudFront/ArvanCloud |
-| ۵ | PgBouncer/ProxySQL | ⬜ | connection pooling |
-| ۶ | Elasticsearch/Meilisearch | ⬜ | جداسازی Search/Discovery |
-
-پس از فاز ۱ (فاز ۲ — بهینه‌سازی):
-- Image optimization (WebP/AVIF)
-- HTTP/2 push, preload critical assets
-- Frontend code splitting + React.lazy
-- Lighthouse audit + PWA (offline cart)
-- Load testing (Locust/k6)
+| ۱ | Sentry + structlog + X-Request-ID | ✅ | sentry-sdk + django-structlog + middleware RequestID + ErrorBoundary فرانت |
+| ۲ | Celery + Redis broker | ✅ | broker db/2، result db/3، eager در تست، debug_task در apps/core/tasks.py |
+| ۳ | Cursor pagination | ✅ | ProductCursorPagination ordering=`-id`. staff→PageNumber (CMS سالم). سقف ۲۰ صفحه در getList |
+| ۴ | **بازطراحی HomePage v2** | ⬜ **بعدی** | جزئیات در بخش ۱۲ |
+| ۵ | CDN برای media/static | ⬜ | S3/MinIO + CloudFront/ArvanCloud |
+| ۶ | PgBouncer/ProxySQL | ⬜ | connection pooling |
+| ۷ | Elasticsearch/Meilisearch | ⬜ | جداسازی Search/Discovery |
 
 ---
 
 ## ۷. قواعد طلایی (نقض نکن)
 
-1. **UI و CSS پورت می‌شود، بازنویسی نمی‌شود.** `styles.css, theme.css, cms.css, operations.css` دست نمی‌خورند.
-2. **هیچ کد production بدون تست.** هر اپ حداقل ۳ تست happy-path + ۱ تست خطا.
-3. **هیچ view در DRF منطق کسب‌وکار ندارد.** منطق در services.py یا متد ViewSet.
-4. **هیچ N+1 مجاز نیست.** `select_related/prefetch_related` در همهٔ ViewSetها.
+1. **UI و CSS برای بقیه صفحات دست نمی‌خورد.** فقط HomePage بازطراحی می‌شود (تصمیم کاربر).
+2. **هیچ کد production بدون تست.** هر اپ حداقل ۳ تست happy + ۱ خطا.
+3. **هیچ view در DRF منطق کسب‌وکار ندارد.** (services.py یا متد ViewSet)
+4. **هیچ N+1 مجاز نیست.** select_related/prefetch_related در همه ViewSetها.
 5. **هیچ endpoint بدون rate-limit یا permission.**
-6. **هر اپ فقط از طریق service layer با اپ دیگر حرف می‌زند** (به‌جز ForeignKey).
+6. **هر اپ فقط از طریق service layer با اپ دیگر حرف می‌زند.**
 7. **کامنت و پیام خطا فارسی، نام‌های کد انگلیسی.**
 8. **تست همیشه با `--settings=config.test_settings`.**
-9. **بعد از هر تغییر، `__pycache__` را پاک کن** (مخصوصاً ویندوز).
+9. **بعد از هر تغییر، `__pycache__` را پاک کن.**
 10. **بعد از هر آیتم، commit بزن.**
 
 ---
 
-## ۸. نکات فنی مهم (از فاز ۰)
+## ۸. نکات فنی مهم
 
-- `@action` در DRF باید داخل بدنهٔ کلاس باشد، وگرنه router نمی‌بیند و URL 404 می‌دهد (بدون error).
-- `patch.object(ThrottleClass, "get_rate")` در تست‌ها، نه `patch.object(ThrottleClass, "rate")`.
-- `@throttle_classes([...])` باید زیر `@api_view` باشد.
-- `select_for_update()` روی queryset با `prefetch_related` در MariaDB باگ می‌دهد — جدا بگیر.
-- تست DB را از صفر می‌سازد → migration اعمال‌نشده در DB واقعی را نمی‌بیند.
-- `TokenRefreshView` از `rest_framework_simplejwt.views` — بدنه `{"refresh": "..."}`.
-- `authFetch`: ۴۰۱ → refresh → retry؛ شکست refresh → رویداد `hypereto:session-expired`.
-- `getList` در `cmsApi.js` حالا paginated است (سقف ۲۰ صفحه). تغییر آینده = cursor pagination.
-- `neutralProductFallback` در `cmsApi.js`: محصول تکی CMS با فیلد خالی، دمو را قرض نمی‌گیرد.
-- `resolveStories(config)` در `data.js`: CMS اولویت، fallback فقط اگر `stories.length === 0`.
-
----
-
-## ۹. باگ‌های شناخته‌شده باقی‌مانده
-
-### P2 (کم‌اهمیت)
-- **CMS ۱۴ endpoint بدون فیلتر در هر load:** `allRows` تا `page=100`. در فاز ۱ با cursor و lazy load حل می‌شود.
-- **localStorage همچنان برای سبد خرید:** در فاز ۱ یا ۲ به سرور منتقل می‌شود.
-- **ProductRoute ممکن است flash بزند:** اول `products.find()` (لیست با fallback index)، بعد `fetchCmsProduct`. روی LAN نامحسوس. روی سرور دور، <۵۰۰ms. اگر درد شد: `products.find()` را skip کن و مستقیم `fetchCmsProduct`.
-
-### P1
-هیچ. همه حل شدند.
-
-### P0
-هیچ. همه حل شدند.
+- `@action` در DRF باید داخل بدنه کلاس باشد، وگرنه router نمی‌بیند.
+- `patch.object(ThrottleClass, "get_rate")` در تست‌ها.
+- `@throttle_classes([...])` زیر `@api_view`.
+- `select_for_update()` روی queryset با `prefetch_related` در MariaDB باگ می‌دهد.
+- `TokenRefreshView` از `rest_framework_simplejwt.views`.
+- `authFetch`: 401 → refresh → retry؛ شکست refresh → `hypereto:session-expired`.
+- `getList` در `cmsApi.js` paginated (سقف ۲۰ صفحه) + `console.warn` اگر رد شود.
+- `resolveStories(config)` در `data.js`: CMS اولویت، fallback اگر خالی.
+- **Cursor pagination:** `ordering = "-id"` (جدیدترین اول). staff همچنان `PageNumberPagination` با `count` دارد (CMS سالم). `?ordering=` از anonymous نادیده گرفته می‌شود.
+- **Sentry:** `before_send` PII scrubber. `send_default_pii=False`. `SENTRY_DSN` اختیاری.
+- **Celery:** `CELERY_TASK_ALWAYS_EAGER=True` در تست، `broker_url=memory://`. ویندوز: `--pool=solo`.
+- **X-Request-ID:** `RequestIDMiddleware` در `apps/core/middleware.py` binds to structlog contextvars. `authFetch` می‌فرستد. CORS: allow+expose.
 
 ---
 
-## ۱۰. تست‌ها (وضعیت فعلی)
+## ۹. باگ‌های باقی‌مانده
+
+### P2
+- CMS ۱۴ endpoint بدون فیلتر در هر load (allRows تا page=100).
+- localStorage همچنان برای سبد خرید.
+- ProductRoute ممکن است flash بزند (اول `products.find()`، بعد `fetchCmsProduct`).
+- `normalizeProduct` فعلاً `brand` را از fallback demo قرض می‌گیرد → در آیتم ۴ (HomePage v2) اصلاح می‌شود تا brand فیلتر درست کار کند.
+
+### P1 / P0
+هیچ. همه حل شدند.
+
+---
+
+## ۱۰. تست‌ها
 
 - `apps/commerce/tests.py`: ۷ تست
 - `apps/identity/tests.py`: ۷ تست
-- `apps/catalog/tests.py`: ۶ تست
+- `apps/catalog/tests.py`: ۱۰ تست (۶ قبلی + ۴ cursor)
 - `apps/accounting/tests.py`: ۲ تست
-- **مجموع: ۲۲ تست — همه pass**
+- `apps/core/tests_celery.py`: ۳ تست
+- **مجموع: ۲۹ تست — همه pass**
 
-فرانت: تست خودکار ندارد (فاز ۰ — تست دستی). فاز ۱/۲: افزودن Vitest.
+فرانت: تست خودکار ندارد. فاز ۲: Vitest.
 
 ---
 
 ## ۱۱. دستور ادامه در چت جدید
 
-> «این handoff است. فاز ۰ کامل است. از فاز ۱ آیتم ۱ (Sentry + structured logging) ادامه بده.
+> «این handoff است. فاز ۱ آیتم ۳ (cursor pagination) تمام شد. از فاز ۱ آیتم ۴ (بازطراحی HomePage v2) ادامه بده.
 > قواعد طلایی بخش ۷ را رعایت کن. قبل از هر کد، تحلیل کوتاه بده و صبر کن تأیید کنم.»
+
+---
+
+## ۱۲. آیتم بعدی — بازطراحی HomePage v2
+
+### تصمیمات قطعی کاربر:
+- استوری‌ها **حذف** می‌شوند (HomePage نمایش ندهد؛ CMS UI می‌ماند)
+- **پیشنهاد لحظه‌ای (flash card)** حذف می‌شود
+- Modalها (CartDrawer, LoginModal, StoryModal, ProductDetailModal) **حفظ** می‌شوند
+- کارت محصول (`ProductCard.jsx`) **دست‌نخورده**
+- navbar (`SiteNavbar.jsx`) و header (`SiteHeader.jsx`) **دست‌نخورده** (فقط قابل استفاده در طراحی جدید)
+- CSS جدید: **فایل `home-v2.css`** (styles.css دست‌نخورده)
+- بخش «حراج» — روش **A (config-based)**: `config.saleProductIds` در `homepage-config` JSON (بدون تغییر مدل)
+- «مشاهده همه» پیشنهاد شگفت‌انگیز → `/shop?deal=1`
+- کلیک دسته‌بندی در HomePage → `/shop?category=<name>`
+- Hero carousel کلیک → `/shop?brand=<brand>`؛ اگر برند محصولی نداشت → پیام «محصولات این برند هنوز موجود نشده»
+- تایمر پیشنهاد شگفت‌انگیز: پس‌زمینه **قرمز** + box-shadow با **ضربان ضعیف**
+- ردیف دسته‌بندی در ShopPage: اسکرول چپ/راست، در بدنه بعد از nav؛ بعد از انتخاب، ردیف زیردسته‌بندی‌ها
+
+### ساختار HomePage v2 (به ترتیب):
+1. **Hero carousel #1** — بنر برندها (auto-slide) — CMS: `config.heroSlides`
+2. **پیشنهاد شگفت‌انگیز** («ویژه خرید اول» — همان deal rail) — تایمر red+ pulse — دکمه «مشاهده همه» → `/shop?deal=1`
+3. **خرید از دسته‌بندی** — ردیف آیکون دسته‌بندی‌ها (اسکرول افقی) — کلیک → `/shop?category=<name>`
+4. **Hero carousel #2** — بنر برندها (auto-slide)
+5. **حراج** — بخش جدید شبیه deal rail — CMS: `config.saleProductIds` — «مشاهده همه» → `/shop?sale=1`
+6. **فوتر**
+
+### سؤالات باز (قبل از شروع):
+- **عکس ۲** (ردیف‌های محصول به تفکیک دسته با اسکرول افقی مثل «ماسط و پنیر کم قیمت»): آیا بخشی از HomePage است یا فقط نمونه‌ای از صفحهٔ دسته‌بندی؟
+- بخش‌های موجود فعلی (FeaturedDeal، Fresh products، Popular products، Blog section، Benefits، Sidebar) در HomePage v2 **حذف** می‌شوند یا **جای دیگری** می‌روند؟
+- یک `heroSlides` برای هر دو carousel یا دو آرایهٔ جدا (`heroSlides` و `heroSlides2`)؟
+
+### تغییرات پیش‌بینی‌شده:
+- **Backend:**
+  - `apps/catalog/views.py`: `filterset_fields = ["category", "is_featured", "brand"]` (اختیاری — برای API consumers)
+  - هیچ migration لازم نیست (همه config-based)
+- **Frontend:**
+  - `src/home-v2.css` (جدید) — import در `main.jsx`
+  - `src/pages/HomePage.jsx` — بازطراحی کامل (یا `HomePageV2.jsx` + جایگزینی در StorefrontApp)
+  - `src/pages/ShopPage.jsx` — `useSearchParams` برای `category`, `subcategory`, `deal`, `sale`, `brand`, `q`؛ ردیف دسته‌بندی اسکرول‌دار؛ ردیف زیردسته‌بندی
+  - `src/cmsApi.js`: `normalizeProduct` → اضافه `categoryId: item.category`، `brand: item.brand || ""` (بدون fallback demo)؛ `normalizeCategory` → اضافه `parentId: item.parent`
+  - `src/cms/CmsPages.jsx` — `HomeEditor`: تب جدید `heroSlides` (ساختار جدید با `image`, `alt`, `brand`, `link`) + تب `saleProductIds`؛ تب `stories` و `flashProductId` حذف/غیرفعال
+  - `src/data.js`: fallback برای `heroSlides` جدید
+  - `src/storefront/StorefrontApp.jsx` — حذف prop `category`/`query` که ممکن است به ShopPage می‌رسد اگر URL-based شود (یا نگه‌داشتن برای هم‌زیستی)
 ```
 
 ---
 
-## حالا — شروع فاز ۱، آیتم ۱: Sentry + Structured Logging
+# ۲. پلن کوتاه HomePage v2 (منتظر تأیید — بدون کد)
 
-### تحلیل کوتاه قبل از پلن دقیق
+فقط ۳ سؤال قبل از شروع:
 
-**هدف:** در فاز ۰ هیچ observability نداشتیم — اگر در production خطا رخ دهد، فقط `console`/`traceback` داریم. Sentry لاگ متمرکز + alerting می‌دهد؛ structured logging (JSON) امکان جستجو و correlation با Sentry event id را فراهم می‌کند.
+## سؤال ۱ — عکس ۲ (ردیف محصولات به تفکیک دسته)
 
-**دامنهٔ تغییر (پیش‌بینی):**
+مثل «ماسط و پنیر کم قیمت» + «پتروکیمن، پلاستیک تجزیه‌پذیر» + «کنسرو و برگک، سریع آماده میشه!» که در هر کدام ۱۰ محصول افقی اسکرول می‌شود.
 
-| فایل | تغییر |
-|---|---|
-| `backend/requirements.txt` | + `sentry-sdk[django]`, `structlog` (یا `python-json-logger`) |
-| `backend/config/settings.py` | init Sentry + LOGGING dict با JSON formatter |
-| `backend/.env` | + `SENTRY_DSN=` (اختیاری — اگر خالی، Sentry نصب نمی‌شود ولی کد سالم می‌ماند) |
-| `backend/config/test_settings.py` | خاموش کردن Sentry در تست (`SENTRY_DSN=""`, `SENTRY_ENVIRONMENT="test"`) |
-| `frontend/package.json` | + `@sentry/react` |
-| `frontend/src/main.jsx` | init Sentry (اگر `VITE_SENTRY_DSN` تنظیم باشد) |
-| `frontend/.env` | + `VITE_SENTRY_DSN=` (اختیاری) |
+- **A)** بله، بخشی از HomePage است (بعد از Sale section، قبل از Footer). هر دسته یک ردیف محصول دارد.
+- **B)** نه، فقط نمونه‌ای از صفحهٔ دسته‌بندی است. HomePage همان ۵ بخش گفته‌شده است.
 
-**تصمیمات کلیدی که باید تأیید کنی:**
+## سؤال ۲ — بخش‌های فعلی HomePage
 
-1. **Structlog یا python-json-logger؟**
-   - پیشنهاد من: **structlog** — API بهتر، contextvars برای correlation id، در سطح production استاندارد.
-   - جایگزین: python-json-logger (سبک‌تر، بدون وابستگی).
+این‌ها الان در HomePage هستند:
+- استوری‌ها → **حذف** (گفته شد)
+- Flash card (پیشنهاد لحظه‌ای) → **حذف** (گفته شد)
+- Benefits (مزایا: تضمین قیمت، پشتیبانی ۲۴ ساعته، ...)
+- Featured deal (پیشنهاد ویژه این هفته)
+- Fresh products (تازه‌های هایپرتو — اسکرول افقی)
+- Popular products (محبوب‌ترین‌های این هفته — اسکرول افقی)
+- Blog section (از مجله)
+- Sidebar (راست کنار)
 
-2. **Sentry SaaS یا self-hosted؟**
-   - پیشنهاد من: **SaaS (sentry.io)** — فاز ۰/۱. self-hosted خیلی سنگین است.
-   - DSN اختیاری → اگر تنظیم نشد، no-op (برای dev/test).
+بقیه‌ی این‌ها **حذف** بشوند یا **بمانند**؟ (به ترتیب پیشنهاد من: حذف همه — HomePage فقط ۵ بخش جدید + فوتر.)
 
-3. **Correlation ID بین بک و فرانت؟**
-   - بک: middleware کوچک که `X-Request-ID` را تولید/می‌خواند و در `structlog.contextvars` می‌گذارد.
-   - فرانت: `authFetch`/`fetch` هم همین header را بفرستد.
-   - **این یک آیتم جدا (۱b) می‌شود** اگر بخواهی — پیشنهاد من: در همین آیتم ۱، چون بدون correlation، structured logging نصف ارزشش را دارد.
+## سؤال ۳ — Hero Carousel دو بار
 
-4. **Log rotation و حجم؟** — Sentry خودش مدیریت می‌کند. `console` log به stdout (برای Docker/K8s) می‌رود. هیچ فایل لاگ محلی در production.
+- **A)** یک `config.heroSlides`، نمایش دو بار (همان بنرها در بخش ۱ و ۴).
+- **B)** دو آرایهٔ جدا: `config.heroSlides` (بالا) + `config.heroSlidesBottom` (پایین).
 
-5. **PII scrubbing:** Sentry به‌طور پیش‌فرض password/token scrubbing دارد. اضافه: `send_default_pii=False` + filter روی `order.address_snapshot`, `user.identifier` (phone/email).
+پیشنهاد من: **A** (ساده‌تر برای CMS).
 
-**لازم است این ۲ فایل را قبل از پلن نهایی ببینم:**
+---
 
-1. `backend/config/settings.py` (بخش LOGGING و MIDDLEWARE — اگر دارد)
-2. `backend/config/test_settings.py`
+**جواب این ۳ تا + عکس ۲ را توضیح بده (جزء HomePage است یا نه) → پلن diff-level دقیق + کد نهایی.**
 
-بعد از دیدن، **پلن diff-level** می‌دهم و بدون کد منتظر تأیید می‌مانم.
-
-**سؤال‌های بالا (۱–۵) را هم تأیید یا رد کن تا هم‌زمان با فایل‌ها پیش برویم.**
+تا آن لحظه کدی نمی‌نویسم.

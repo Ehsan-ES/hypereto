@@ -227,9 +227,83 @@ function HomeEditor({ block, products, categories, token, onSave }) {
   const update = (key, value) => setContent((old) => ({ ...old, [key]: value }));
   const updateItem = (key, index, field, value) => update(key, content[key].map((item, i) => i === index ? { ...item, [field]: value } : item));
   const save = async () => { setError(""); setSaving(true); try { await onSave(content, block?.id); } catch (reason) { setError(reason.message); } finally { setSaving(false); } };
-  const tabs = [["heroSlides", "بنرهای اصلی"], ["stories", "استوری‌ها"], ["benefits", "مزایا"], ["navItems", "نوار ناوبری"], ["sidebar", "سایدبار"], ["offers", "پیشنهادها و تایمرها"], ["theme", "رنگ‌بندی"]];
+  const tabs = [
+  ["heroSlides", "بنرهای اصلی"],
+  ["heroSlides2", "بنر دوم"],
+  ["stories", "استوری‌ها"],
+  ["benefits", "مزایا"],
+  ["navItems", "نوار ناوبری"],
+  ["sidebar", "سایدبار"],
+  ["offers", "پیشنهادها و تایمرها"],
+  ["theme", "رنگ‌بندی"]
+];
   return <div className="cms-content"><header className="cms-page-heading"><div><h2>ویرایش صفحهٔ اصلی</h2><p>تغییرها را با فرم ذخیره کن؛ نیازی به JSON نیست.</p></div><button className="cms-primary" disabled={!block || saving} onClick={save}>{saving ? "ذخیره…" : "ذخیرهٔ صفحه"}</button></header>{!block && <p className="cms-inline-error">تنظیمات صفحه پیدا نشد؛ migration دیتابیس را اجرا کن.</p>}{error && <p className="cms-inline-error">{error}</p>}<div className="cms-home-layout"><nav>{tabs.map(([key, label]) => <button className={tab === key ? "active" : ""} key={key} onClick={() => setTab(key)}>{label}</button>)}</nav><section className="cms-home-panel">
-    {tab === "heroSlides" && <HomeCollection title="بنرهای اصلی" items={content.heroSlides || []} add={() => update("heroSlides", [...(content.heroSlides || []), { title: "عنوان تازه", desc: "توضیح", tag: "پیشنهاد", button: "دیدن محصولات", image: "", bg: "hero-peach" }])} remove={(i) => update("heroSlides", content.heroSlides.filter((_, n) => n !== i))}>{(item, i) => <><HomeInput label="عنوان" value={item.title} set={(v) => updateItem("heroSlides", i, "title", v)} /><HomeInput label="توضیح" value={item.desc} set={(v) => updateItem("heroSlides", i, "desc", v)} /><HomeInput label="برچسب" value={item.tag} set={(v) => updateItem("heroSlides", i, "tag", v)} /><HomeInput label="متن دکمه" value={item.button} set={(v) => updateItem("heroSlides", i, "button", v)} /><HomeInput label="کلاس رنگ پس‌زمینه" value={item.bg} set={(v) => updateItem("heroSlides", i, "bg", v)} /><HomeImage label="تصویر" token={token} value={item.image} set={(v) => updateItem("heroSlides", i, "image", v)} /></>}</HomeCollection>}
+    {tab === "heroSlides" && (
+  <HomeCollection
+    title="بنرهای اصلی"
+    items={content.heroSlides || []}
+    add={() =>
+      update("heroSlides", [
+        ...(content.heroSlides || []),
+        { image: "", alt: "", brand: "" },
+      ])
+    }
+    remove={(i) =>
+      update("heroSlides", content.heroSlides.filter((_, n) => n !== i))
+    }
+  >
+    {(item, i) => (
+      <>
+        <HomeImage
+          label="تصویر"
+          token={token}
+          value={item.image}
+          set={(v) => updateItem("heroSlides", i, "image", v)}
+        />
+        <HomeInput
+          label="متن جایگزین (alt)"
+          value={item.alt || item.title || ""}
+          set={(v) => updateItem("heroSlides", i, "alt", v)}
+        />
+        <HomeInput
+          label="برند (کلیک → /shop?brand=…)"
+          value={item.brand || ""}
+          set={(v) => updateItem("heroSlides", i, "brand", v)}
+        />
+      </>
+    )}
+    
+  </HomeCollection>
+)}
+
+{tab === "heroSlides2" && (
+  <HomeCollection
+    title="بنرهای دوم — اگر خالی باشد، از بنرهای اصلی استفاده می‌شود"
+    items={content.heroSlides2 || []}
+    add={() =>
+      update("heroSlides2", [
+        ...(content.heroSlides2 || []),
+        { image: "", alt: "", brand: "" },
+      ])
+    }
+    remove={(i) =>
+      update("heroSlides2", content.heroSlides2.filter((_, n) => n !== i))
+    }
+  >
+    {(item, i) => (
+      <>
+        <HomeImage label="تصویر" token={token} value={item.image}
+          set={(v) => updateItem("heroSlides2", i, "image", v)} />
+        <HomeInput label="متن جایگزین (alt)" value={item.alt || ""}
+          set={(v) => updateItem("heroSlides2", i, "alt", v)} />
+        <HomeInput label="برند (کلیک → /shop?brand=…)" value={item.brand || ""}
+          set={(v) => updateItem("heroSlides2", i, "brand", v)} />
+      </>
+    )}
+  </HomeCollection>
+)}
+
+
     {tab === "stories" && <StoriesEditor stories={content.stories || []} setStories={(stories) => update("stories", stories)} token={token} />}
     {tab === "benefits" && <HomeCollection title="مزیت‌های فروشگاه" items={content.benefits || []} add={() => update("benefits", [...(content.benefits || []), { icon: "verified", title: "مزیت جدید", desc: "توضیح", color: "#e63946" }])} remove={(i) => update("benefits", content.benefits.filter((_, n) => n !== i))}>{(item, i) => <><HomeInput label="عنوان" value={item.title} set={(v) => updateItem("benefits", i, "title", v)} /><HomeInput label="توضیح" value={item.desc} set={(v) => updateItem("benefits", i, "desc", v)} /><HomeInput label="آیکون Material" value={item.icon} set={(v) => updateItem("benefits", i, "icon", v)} /><HomeColor label="رنگ" value={item.color} set={(v) => updateItem("benefits", i, "color", v)} /></>}</HomeCollection>}
     {tab === "navItems" && <HomeCollection title="لینک‌های navbar" items={content.navItems || []} add={() => update("navItems", [...(content.navItems || []), { label: "لینک تازه", icon: "link", route: "home", color: "#e63946" }])} remove={(i) => update("navItems", content.navItems.filter((_, n) => n !== i))}>{(item, i) => <><HomeInput label="عنوان" value={item.label} set={(v) => updateItem("navItems", i, "label", v)} /><HomeInput label="آیکون Material" value={item.icon} set={(v) => updateItem("navItems", i, "icon", v)} /><HomeInput label="مسیر" value={item.route} set={(v) => updateItem("navItems", i, "route", v)} /><HomeColor label="رنگ" value={item.color} set={(v) => updateItem("navItems", i, "color", v)} /></>}</HomeCollection>}
@@ -282,5 +356,68 @@ function HomeInput({ label, value, set }) { return <label className="cms-field">
 function HomeTextarea({ label, value, set }) { return <label className="cms-field wide"><span>{label}</span><textarea rows={4} value={value || ""} onChange={(event) => set(event.target.value)} /></label>; }
 function HomeImage({ label, token, value, set }) { const upload = async (event) => { const file = event.target.files?.[0]; if (!file) return; const body = new FormData(); body.append("file", file); const response = await fetch(`${API_BASE_URL}/cms/media/`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body }); const result = await response.json(); if (response.ok) set(result.url); }; return <label className="cms-field"><span>{label}</span><input value={value || ""} onChange={(event) => set(event.target.value)} placeholder="URL تصویر یا بارگذاری" /><input type="file" accept="image/*" onChange={upload} /></label>; }
 function HomeColor({ label, value, set }) { return <label className="cms-field"><span>{label}</span><input type="color" value={value || "#e63946"} onChange={(event) => set(event.target.value)} /></label>; }
-function OfferEditor({ content, products, update }) { const timers = content.timers || {}; const ids = (content.dealProductIds || []).map(Number); return <div><h2>پیشنهادها و تایمرها</h2><label className="cms-field"><span>پیشنهاد لحظه‌ای</span><select value={content.flashProductId || ""} onChange={(event) => update("flashProductId", Number(event.target.value))}>{products.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label><div className="cms-product-select"><b>نوار شگفت‌انگیز</b>{products.map((item) => <label key={item.id}><input type="checkbox" checked={ids.includes(Number(item.id))} onChange={() => update("dealProductIds", ids.includes(Number(item.id)) ? ids.filter((id) => id !== Number(item.id)) : [...ids, Number(item.id)])} />{item.name}</label>)}</div><div className="cms-home-fields">{[["heroSeconds", "مدت هر Hero"], ["dealSeconds", "چرخش پیشنهاد"], ["flashSeconds", "تایمر لحظه‌ای"], ["railSeconds", "تایمر شگفت‌انگیز"], ["featuredSeconds", "تایمر پیشنهاد ویژه"]].map(([key, label]) => <HomeInput key={key} label={`${label} (ثانیه)`} value={timers[key]} set={(value) => update("timers", { ...timers, [key]: Number(value) || 1 })} />)}</div></div>; }
+function OfferEditor({ content, products, update }) {
+  const timers = content.timers || {};
+  const dealIds = (content.dealProductIds || []).map(Number);
+  const saleIds = (content.saleProductIds || []).map(Number);
+  const toggleIds = (key, currentIds, id) => {
+    const numId = Number(id);
+    update(
+      key,
+      currentIds.includes(numId)
+        ? currentIds.filter((x) => x !== numId)
+        : [...currentIds, numId]
+    );
+  };
+  return (
+    <div>
+      <h2>پیشنهادها، حراج و تایمرها</h2>
+
+      <div className="cms-product-select">
+        <b>پیشنهاد شگفت‌انگیز</b>
+        {products.map((item) => (
+          <label key={item.id}>
+            <input
+              type="checkbox"
+              checked={dealIds.includes(Number(item.id))}
+              onChange={() => toggleIds("dealProductIds", dealIds, item.id)}
+            />
+            {item.name}
+          </label>
+        ))}
+      </div>
+
+      <div className="cms-product-select">
+        <b>بخش حراج</b>
+        {products.map((item) => (
+          <label key={item.id}>
+            <input
+              type="checkbox"
+              checked={saleIds.includes(Number(item.id))}
+              onChange={() => toggleIds("saleProductIds", saleIds, item.id)}
+            />
+            {item.name}
+          </label>
+        ))}
+      </div>
+
+      <div className="cms-home-fields">
+        {[
+          ["heroSeconds", "چرخش Hero"],
+          ["railSeconds", "تایمر شگفت‌انگیز"],
+          ["saleSeconds", "تایمر حراج"],
+        ].map(([key, label]) => (
+          <HomeInput
+            key={key}
+            label={`${label} (ثانیه)`}
+            value={timers[key]}
+            set={(value) =>
+              update("timers", { ...timers, [key]: Number(value) || 1 })
+            }
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
 function ThemeEditor({ value, set }) { const labels = { primary: "قرمز اصلی", yellow: "زرد", orange: "نارنجی", pink: "صورتی", lilac: "یاسی", gold: "طلایی" }; return <div className="cms-theme-grid">{Object.entries(labels).map(([key, label]) => <label className="cms-field" key={key}><span>{label}</span><input type="color" value={value[key] || "#e63946"} onChange={(event) => set({ ...value, [key]: event.target.value })} /></label>)}</div>; }

@@ -74,3 +74,11 @@ export const fallbackStories = [
 // اولویت با CMS است. فقط اگر CMS استوری نداشت به fallback برمی‌گردیم.
 export const resolveStories = (config) =>
   config?.stories?.length ? config.stories : fallbackStories;
+
+// Fallback hero slides برای وقتی CMS هنوز لود نشده یا خالی است.
+// ساختار جدید: {image, alt, brand}. brand خالی → کلیک به /shop می‌رود.
+export const fallbackHeroSlides = [
+  { image: "photo-1542838132-92c53300491e", alt: "طعم تازگی در هر انتخاب", brand: "" },
+  { image: "photo-1490645935967-10de6ba17061", alt: "یه شروع خوشمزه برای هر روز", brand: "" },
+  { image: "photo-1474979266404-7eaacbcd87c5", alt: "بهترین‌ها رو باهم انتخاب کنیم", brand: "" },
+];

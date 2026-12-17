@@ -65,6 +65,7 @@ export function normalizeProduct(item, index = 0, fallbackOverride = null) {
     id: item.id,
     title: item.name,
     category: item.category_name || item.category || fallback.category,
+    categoryId: item.category ?? null,
     price,
     oldPrice,
     discount: Number(item.discount_percent ?? (oldPrice > price ? Math.round((oldPrice - price) * 100 / oldPrice) : 0)),
@@ -74,7 +75,7 @@ export function normalizeProduct(item, index = 0, fallbackOverride = null) {
     specifications: item.specifications && typeof item.specifications === "object" ? item.specifications : {},
     sku: item.sku || "",
     iconName: item.icon_name || "inventory_2",
-    brand: item.brand || fallback.brand || "هایپرتو",
+    brand: item.brand || "",
     stockQuantity: Number(item.stock_quantity ?? fallback.stockQuantity ?? 0),
     isAvailable: item.is_available !== false && Number(item.stock_quantity ?? fallback.stockQuantity ?? 0) > 0,
     badge: item.is_featured ? "پیشنهاد ویژه" : fallback.badge,
@@ -89,12 +90,13 @@ export async function fetchCmsProduct(id) {
 
 function normalizeCategory(item, index) {
   const fallback = fallbackCategories.find((category) => category.name === item.name) || fallbackCategories[index % fallbackCategories.length];
-  return {
-    ...fallback,
-    id: item.id,
-    name: item.name,
-    image: item.image_url || fallback.image,
-    iconName: item.icon_name || categoryIcons[item.name] || "category",
+    return {
+      ...fallback,
+      id: item.id,
+      name: item.name,
+      parentId: item.parent ?? null,   // ← NEW
+      image: item.image_url || fallback.image,
+      iconName: item.icon_name || categoryIcons[item.name] || "category",
   };
 }
 

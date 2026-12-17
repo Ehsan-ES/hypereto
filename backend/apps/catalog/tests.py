@@ -163,3 +163,32 @@ class ProductCursorPaginationTests(TestCase):
         result_ids = [item["id"] for item in response.data["results"]]
         self.assertEqual(result_ids, sorted(result_ids, reverse=True))
         self.assertEqual(result_ids[0], max(items, key=lambda p: p.id).id)
+
+
+
+class ProductBrandFilterTests(TestCase):
+    """فیلتر محصولات بر اساس برند — برای لینک Hero carousel به /shop?brand=X."""
+
+    def setUp(self):
+        self.category = Category.objects.create(name="لبنیات", slug="dairy")
+        self.client = APIClient()
+        Product.objects.create(category=self.category, name="شیر پاک", slug="milk", sku="MILK-1", price=1000, brand="پاک")
+        Product.objects.create(category=self.category, name="ماست میهن", slug="yogurt", sku="YOG-1", price=2000, brand="میهن")
+        Product.objects.create(category=self.category, name="بدون برند", slug="nobrand", sku="NOB-1", price=3000, brand="")
+
+    def test_filter_by_brand_returns_only_that_brand(self):
+        response = self.client.get("/api/v1/products/?brand=پاک")
+        self.assertEqual(response.status_code, 200)
+        names = [item["name"] for item in response.data["results"]]
+        self.assertEqual(names, ["شیر پاک"])
+
+    def test_filter_by_brand_empty_when_no_match(self):
+        response = self.client.get("/api/v1/products/?brand=برند-ناموجود")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["results"], [])
+
+    def test_search_includes_brand_field(self):
+        response = self.client.get("/api/v1/products/?search=پاک")
+        self.assertEqual(response.status_code, 200)
+        names = [item["name"] for item in response.data["results"]]
+        self.assertIn("شیر پاک", names)
