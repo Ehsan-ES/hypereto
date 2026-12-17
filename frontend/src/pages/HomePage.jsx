@@ -200,10 +200,15 @@ import { imageUrl, fallbackHeroSlides } from "../data.js";
 
 function normalizeSlides(raw) {
   const source = Array.isArray(raw) && raw.length ? raw : fallbackHeroSlides;
-  return source.map((s) => ({
-    image: s.image || "",
-    alt: s.alt || s.title || "",
-    brand: s.brand || "",
+  const cleaned = source
+    .map((s) => ({
+      image: (s.image || "").trim(),
+      alt: s.alt || s.title || "",
+      brand: s.brand || "",
+    }))
+    .filter((s) => s.image.length > 0);
+  return cleaned.length ? cleaned : fallbackHeroSlides.map((s) => ({
+    image: s.image, alt: s.alt || s.title || "", brand: s.brand || "",
   }));
 }
 
@@ -254,94 +259,101 @@ function CountdownTimer({ seconds, storageKey }) {
   );
 }
 
-/* ────── Hero Carousel — transform + drag + infinite loop ────── */
+/* ────── Hero Carousel — self-contained, inline styles only ────── */
 function HeroCarousel({ slides, seconds, onSlideClick }) {
   const count = slides.length;
   const isMulti = count >= 2;
-
   const [index, setIndex] = useState(0);
-  const [instant, setInstant] = useState(false);
+  const [containerWidth, setContainerWidth] = useState(0);
+  const [noTransition, setNoTransition] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const [dragPx, setDragPx] = useState(0);
-  const [width, setWidth] = useState(0);
-
+  const [dragOffset, setDragOffset] = useState(0);
   const containerRef = useRef(null);
   const dragStartRef = useRef({ x: 0, index: 0 });
-  const didDragRef = useRef(false);
+  const wasDraggedRef = useRef(false);
+  const loggedRef = useRef(false);
 
-  // Measure container
-  useLayoutEffect(() => {
+  // Measure container width
+  useEffect(() => {
     const el = containerRef.current;
-    if (!el) return;
-    const measure = () => setWidth(el.clientWidth);
+    if (!el) return undefined;
+    const measure = () => {
+      const w = el.getBoundingClientRect().width;
+      if (w > 0) setContainerWidth(w);
+    };
     measure();
-    if (typeof ResizeObserver === "undefined") {
-      window.addEventListener("resize", measure);
-      return () => window.removeEventListener("resize", measure);
-    }
     const ro = new ResizeObserver(measure);
     ro.observe(el);
-    return () => ro.disconnect();
+    const raf = requestAnimationFrame(measure);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+    };
   }, []);
 
-  // Disable transition on first paint after measure
+  // One-time debug log
   useEffect(() => {
-    if (width > 0) {
-      setInstant(true);
-      const t = setTimeout(() => setInstant(false), 60);
-      return () => clearTimeout(t);
+    if (!loggedRef.current && containerWidth > 0 && count > 0) {
+      loggedRef.current = true;
+      // eslint-disable-next-line no-console
+      console.log("[HeroCarousel] mounted:", {
+        containerWidth,
+        slideW: containerWidth * 0.5,
+        count,
+        isMulti,
+      });
     }
-  }, [width]);
-
-  // Wrap around clones (seamless infinite)
-  useEffect(() => {
-    if (!isMulti) return;
-    if (index >= count) {
-      const t = setTimeout(() => {
-        setInstant(true);
-        setIndex(index - count);
-        requestAnimationFrame(() =>
-          requestAnimationFrame(() => setInstant(false))
-        );
-      }, 470);
-      return () => clearTimeout(t);
-    }
-    if (index < 0) {
-      const t = setTimeout(() => {
-        setInstant(true);
-        setIndex(index + count);
-        requestAnimationFrame(() =>
-          requestAnimationFrame(() => setInstant(false))
-        );
-      }, 470);
-      return () => clearTimeout(t);
-    }
-  }, [index, count, isMulti]);
+  }, [containerWidth, count, isMulti]);
 
   // Auto-advance
   useEffect(() => {
-    if (!isMulti || dragging) return;
+    if (!isMulti || dragging || containerWidth === 0) return undefined;
     const ms = Math.max(3, Number(seconds) || 5) * 1000;
-    const id = setInterval(() => setIndex((i) => i + 1), ms);
-    return () => clearInterval(id);
-  }, [isMulti, seconds, dragging]);
+    const id = window.setInterval(() => setIndex((i) => i + 1), ms);
+    return () => window.clearInterval(id);
+  }, [isMulti, seconds, dragging, containerWidth]);
+
+  // Seamless wrap (2 clones each side → snap from clone back to real)
+  useEffect(() => {
+    if (!isMulti) return undefined;
+    if (index >= count) {
+      const t = window.setTimeout(() => {
+        setNoTransition(true);
+        setIndex((i) => i - count);
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => setNoTransition(false))
+        );
+      }, 520);
+      return () => window.clearTimeout(t);
+    }
+    if (index < 0) {
+      const t = window.setTimeout(() => {
+        setNoTransition(true);
+        setIndex((i) => i + count);
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => setNoTransition(false))
+        );
+      }, 520);
+      return () => window.clearTimeout(t);
+    }
+    return undefined;
+  }, [index, count, isMulti]);
 
   // Drag (pointer events on window)
   useEffect(() => {
-    if (!dragging) return;
+    if (!dragging) return undefined;
     const onMove = (e) => {
-      const delta = e.clientX - dragStartRef.current.x;
-      if (Math.abs(delta) > 5) didDragRef.current = true;
-      setDragPx(delta);
+      const dx = e.clientX - dragStartRef.current.x;
+      if (Math.abs(dx) > 5) wasDraggedRef.current = true;
+      setDragOffset(dx);
     };
     const onUp = (e) => {
-      const delta = e.clientX - dragStartRef.current.x;
-      const slideW = width * (width < 900 ? 0.88 : 0.5);
-      const threshold = Math.max(40, slideW * 0.12);
-      if (delta > threshold) setIndex(dragStartRef.current.index - 1);
-      else if (delta < -threshold) setIndex(dragStartRef.current.index + 1);
+      const dx = e.clientX - dragStartRef.current.x;
+      const threshold = Math.max(50, containerWidth * 0.08);
+      if (dx > threshold) setIndex((i) => i - 1);
+      else if (dx < -threshold) setIndex((i) => i + 1);
       setDragging(false);
-      setDragPx(0);
+      setDragOffset(0);
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
@@ -351,59 +363,57 @@ function HeroCarousel({ slides, seconds, onSlideClick }) {
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
     };
-  }, [dragging, width]);
+  }, [dragging, containerWidth]);
 
   if (!count) return null;
 
   const onPointerDown = (e) => {
     if (!isMulti) return;
     if (e.target.closest("button")) return;
-    didDragRef.current = false;
+    wasDraggedRef.current = false;
     dragStartRef.current = { x: e.clientX, index };
     setDragging(true);
   };
 
   const gap = 16;
-  const isSmall = width < 900;
-  const slideW = isMulti ? width * (isSmall ? 0.88 : 0.5) : width;
+  const slideW = containerWidth * 0.5;
   const step = slideW + gap;
 
-  const items = isMulti ? [slides[count - 1], ...slides, slides[0]] : slides;
-  const visualIndex = isMulti ? index + 1 : 0;
-  const baseShift = visualIndex * step + slideW / 2 - width / 2;
-  const shift = baseShift - dragPx;
+  const items = isMulti
+    ? [...slides.slice(-2), ...slides, ...slides.slice(0, 2)]
+    : slides;
+  const realOffset = isMulti ? 2 : 0;
+  const visualIndex = index + realOffset;
+  const shift = visualIndex * step + slideW / 2 - containerWidth / 2;
+  const totalShift = shift - dragOffset;
   const logicalIndex = ((index % count) + count) % count;
-
-  const handleSlideClick = (visualIdx) => {
-    if (visualIdx === visualIndex) {
-      onSlideClick(slides[logicalIndex].brand);
-    } else if (visualIdx < visualIndex) {
-      setIndex(index - 1);
-    } else {
-      setIndex(index + 1);
-    }
-  };
 
   return (
     <section
       className="hero-carousel"
       ref={containerRef}
       onPointerDown={onPointerDown}
+      style={{
+        margin: "24px 0",
+        overflow: "hidden",
+        position: "relative",
+        cursor: isMulti ? "grab" : "default",
+      }}
     >
-      {width > 0 && (
+      {containerWidth > 0 && (
         <div
-          className="hero-carousel__track"
           style={{
             display: "flex",
             gap: `${gap}px`,
-            width: isMulti ? `${items.length * step - gap}px` : "100%",
-            transform: `translateX(${-shift}px)`,
-            transition:
-              instant || dragging
-                ? "none"
-                : "transform 0.45s cubic-bezier(0.22, 1, 0.36, 1)",
             direction: "ltr",
+            transform: `translateX(${-totalShift}px)`,
+            transition:
+              noTransition || dragging
+                ? "none"
+                : "transform 0.5s cubic-bezier(0.22, 1, 0.36, 1)",
             userSelect: "none",
+            touchAction: "pan-y",
+            willChange: "transform",
           }}
         >
           {items.map((slide, i) => {
@@ -411,38 +421,79 @@ function HeroCarousel({ slides, seconds, onSlideClick }) {
             return (
               <div
                 key={i}
-                className={`hero-carousel__slide ${
-                  isActive
-                    ? "hero-carousel__slide--active"
-                    : "hero-carousel__slide--inactive"
-                }`}
-                style={{ flex: `0 0 ${slideW}px` }}
-                onClick={(e) => {
-                  if (didDragRef.current) return;
-                  handleSlideClick(i);
+                onClick={() => {
+                  if (wasDraggedRef.current) return;
+                  if (isActive) onSlideClick(slides[logicalIndex].brand);
                 }}
-                role="button"
-                tabIndex={isActive ? 0 : -1}
+                style={{
+                  flex: "0 0 auto",
+                  width: `${slideW}px`,
+                  minWidth: `${slideW}px`,
+                  maxWidth: `${slideW}px`,
+                  aspectRatio: "16 / 7",
+                  borderRadius: "16px",
+                  overflow: "hidden",
+                  position: "relative",
+                  background: "#f5f5f5",
+                  opacity: isActive ? 1 : 0.72,
+                  transform: isActive ? "scale(1.03)" : "scale(0.94)",
+                  transition: "opacity 0.45s ease, transform 0.45s ease",
+                  boxSizing: "border-box",
+                }}
               >
                 <img
                   src={imageUrl(slide.image, 1200)}
                   alt={slide.alt}
                   draggable={false}
+                  style={{
+                    width: "100%",
+                    height: "100%",
+                    objectFit: "cover",
+                    display: "block",
+                    pointerEvents: "none",
+                    userSelect: "none",
+                    WebkitUserDrag: "none",
+                  }}
                 />
                 {isActive && isMulti && (
                   <div
-                    className="hero-carousel__dots"
+                    style={{
+                      position: "absolute",
+                      bottom: "14px",
+                      left: "50%",
+                      transform: "translateX(-50%)",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "5px",
+                      padding: "6px 10px",
+                      background: "rgba(0, 0, 0, 0.32)",
+                      borderRadius: "999px",
+                      backdropFilter: "blur(4px)",
+                      zIndex: 5,
+                    }}
                     onClick={(e) => e.stopPropagation()}
                   >
                     {slides.map((_, j) => (
                       <button
                         key={j}
                         type="button"
-                        className={j === logicalIndex ? "active" : ""}
                         aria-label={`رفتن به اسلاید ${j + 1}`}
                         onClick={(e) => {
                           e.stopPropagation();
                           setIndex(j);
+                        }}
+                        style={{
+                          width: j === logicalIndex ? "16px" : "6px",
+                          height: "6px",
+                          borderRadius: "3px",
+                          background:
+                            j === logicalIndex
+                              ? "#fff"
+                              : "rgba(255, 255, 255, 0.55)",
+                          border: 0,
+                          padding: 0,
+                          cursor: "pointer",
+                          transition: "width 0.25s, background 0.25s",
                         }}
                       />
                     ))}
