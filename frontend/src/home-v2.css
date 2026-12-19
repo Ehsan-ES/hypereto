@@ -103,10 +103,28 @@
   color: #333;
   line-height: 1.5;
 }
+
 @media (max-width: 640px) {
-  .category-tiles-row__item { width: 110px; padding: 8px 6px; }
-  .category-tiles-row__image { width: 78px; height: 78px; border-radius: 12px; }
-  .category-tiles-row__name { font-size: 12px; }
+  .category-tiles-row { margin: 20px 0; }
+  .category-tiles-row__title { font-size: 16px; }
+  .category-tiles-row__track { gap: 8px; }
+  .category-tiles-row__item {
+    flex: 0 0 calc(25% - 6px);
+    width: calc(25% - 6px);
+    padding: 6px 4px;
+    gap: 6px;
+  }
+  .category-tiles-row__image {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+    max-width: 72px;
+    border-radius: 10px;
+  }
+  .category-tiles-row__name {
+    font-size: 10px;
+    line-height: 1.3;
+  }
 }
 
 /* ===== Category product row (photo 2) ===== */

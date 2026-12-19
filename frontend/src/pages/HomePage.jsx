@@ -375,8 +375,9 @@ function HeroCarousel({ slides, seconds, onSlideClick }) {
     setDragging(true);
   };
 
+  const isMobile = containerWidth < 640;
   const gap = 16;
-  const slideW = containerWidth * 0.5;
+  const slideW = containerWidth * (isMobile ? 0.85 : 0.5);
   const step = slideW + gap;
 
   const items = isMulti
@@ -430,7 +431,7 @@ function HeroCarousel({ slides, seconds, onSlideClick }) {
                   width: `${slideW}px`,
                   minWidth: `${slideW}px`,
                   maxWidth: `${slideW}px`,
-                  aspectRatio: "16 / 7",
+                  aspectRatio: isMobile ? "4 / 3" : "16 / 7",
                   borderRadius: "16px",
                   overflow: "hidden",
                   position: "relative",
@@ -459,13 +460,13 @@ function HeroCarousel({ slides, seconds, onSlideClick }) {
                   <div
                     style={{
                       position: "absolute",
-                      bottom: "14px",
+                      bottom: isMobile ? "8px" : "14px",
                       left: "50%",
                       transform: "translateX(-50%)",
                       display: "flex",
                       alignItems: "center",
-                      gap: "5px",
-                      padding: "6px 10px",
+                      gap: isMobile ? "4px" : "5px",
+                      padding: isMobile ? "4px 8px" : "6px 10px",
                       background: "rgba(0, 0, 0, 0.32)",
                       borderRadius: "999px",
                       backdropFilter: "blur(4px)",
@@ -483,8 +484,10 @@ function HeroCarousel({ slides, seconds, onSlideClick }) {
                           setIndex(j);
                         }}
                         style={{
-                          width: j === logicalIndex ? "16px" : "6px",
-                          height: "6px",
+                          width: j === logicalIndex
+                            ? (isMobile ? "10px" : "16px")
+                            : (isMobile ? "4px" : "6px"),
+                          height: isMobile ? "4px" : "6px",
                           borderRadius: "3px",
                           background:
                             j === logicalIndex
@@ -602,7 +605,7 @@ export default function HomePage({
     ? saleSelected
     : products.filter((p) => p.discount > 0).slice(0, 6);
 
-  const rootCategories = categories.filter((c) => !c.parentId);
+  const rootCategories = categories;
 
   const goBrand = (brand) => {
     if (!brand) { navigate("/shop"); return; }
