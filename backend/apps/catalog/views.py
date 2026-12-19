@@ -1,3 +1,5 @@
+from itertools import product
+
 from django.db import transaction
 from rest_framework import filters, viewsets
 from django_filters.rest_framework import DjangoFilterBackend
@@ -70,7 +72,7 @@ class ProductViewSet(viewsets.ModelViewSet):
         return queryset.filter(is_active=True)
 
     def update_stock_quantity(self, product, quantity):
-        if quantity is None:
+        if quantity in (None, ""):
             StockLevel.objects.get_or_create(product=product, location_code="main")
             return
         target = int(quantity)

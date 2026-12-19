@@ -2,16 +2,46 @@ import React, { useEffect, useState } from "react";
 import { API_BASE_URL } from "../cmsApi.js";
 import MaterialIcon from "../components/MaterialIcon.jsx";
 import "./operations.css";
+import DatePicker from "react-multi-date-picker";
+import persian from "react-date-object/calendars/persian";
+import persian_fa from "react-date-object/locales/persian_fa";
 
 const Icon = ({ name }) => <MaterialIcon name={name} className="cms-icon" />;
 const schemas = {
-  products: { api: "products", title: "محصولات", fields: [["name", "نام محصول", "text", true], ["sku", "شناسهٔ SKU", "text", true], ["brand", "برند", "text"], ["category", "دسته‌بندی", "category", true], ["discount_mode", "روش تخفیف", "select_discount"], ["discount_percent", "درصد تخفیف", "number"], ["sale_price", "قیمت نهایی دستی", "number"], ["price", "قیمت فروش", "number", true], ["compare_at_price", "قیمت قبل تخفیف", "number"], ["discount_starts_at", "شروع تخفیف (اختیاری)", "datetime-local"], ["discount_ends_at", "پایان تخفیف (اختیاری)", "datetime-local"], ["cost_price", "بهای تمام‌شده (تومان)", "number"], ["unit", "وزن / حجم / واحد", "text"], ["icon_name", "آیکون Material", "text"], ["image_url", "تصویر محصول", "image"], ["description", "توضیحات", "textarea"], ["specifications", "مشخصات (هر ردیف: عنوان: مقدار)", "specifications"], ["is_active", "نمایش در سایت", "check"], ["is_available", "موجود برای خرید", "check"], ["is_featured", "محصول ویژه", "check"]] },
+  products: {
+  api: "products",
+  title: "محصولات",
+  fields: [
+    ["name", "نام محصول", "text", true],
+    ["sku", "کد محصول (SKU)", "text", true, "مثال: MILK-001 — کد یکتا برای انبارداری"],
+    ["brand", "برند", "text", false, "مثال: پاک، میهن"],
+    ["category", "دسته‌بندی", "category", true],
+    ["price", "قیمت اصلی (قبل از تخفیف)", "number", true, "مثال: 50000"],
+    ["discount_mode", "نوع تخفیف", "select_discount"],
+    ["discount_percent", "درصد تخفیف", "number", false, "قیمت نهایی خودکار محاسبه می‌شود"],
+    ["sale_price", "قیمت فروش (بعد از تخفیف)", "number", false, "قیمت نهایی که مشتری می‌پردازد"],
+    ["discount_starts_at", "شروع تخفیف (اختیاری)", "jalali_datetime"],
+    ["discount_ends_at", "پایان تخفیف (اختیاری)", "jalali_datetime"],
+    ["stock_quantity", "موجودی انبار", "number", false, "تعداد موجودی — اگر خالی، صفر"],
+    ["cost_price", "قیمت خرید (اختیاری)", "number", false, "بهای تمام‌شده — برای محاسبه سود"],
+    ["unit", "مقدار / وزن / حجم هر بسته", "text", false, "مثال: ۵۰۰ گرم، ۱ کیلوگرم، ۹۰۰ میلی‌لیتر، هر عدد"],
+    ["icon_name", "آیکون Material (اختیاری)", "text", false, "مثال: water_drop، coffee"],
+    ["image_url", "تصویر محصول", "image"],
+    ["description", "توضیحات", "textarea"],
+    ["specifications", "مشخصات (هر ردیف: عنوان: مقدار)", "specifications"],
+    ["is_active", "نمایش در سایت", "check"],
+    ["is_available", "موجود برای خرید", "check"],
+    ["is_featured", "محصول ویژه", "check"],
+  ]
+},
   categories: { api: "categories", title: "دسته‌بندی‌ها", fields: [["name", "نام دسته", "text", true], ["slug", "نامک", "text"], ["parent", "دستهٔ مادر", "category"], ["icon_name", "آیکون Material", "text"], ["image_url", "تصویر", "image"], ["sort_order", "ترتیب", "number"], ["is_active", "نمایش در سایت", "check"]] },
   articles: { api: "articles", title: "مقاله‌ها و وبلاگ", fields: [["title", "عنوان مقاله", "text", true], ["slug", "نامک", "text"], ["category", "دسته‌بندی", "text"], ["excerpt", "خلاصه", "textarea"], ["cover_image_url", "تصویر روی جلد", "image"], ["body", "متن مقاله", "longtext", true], ["is_published", "انتشار مقاله در سایت", "check"]] },
 };
 
 export const ProductsPage = (props) => <Resource kind="products" {...props} />;
-export const CategoriesPage = (props) => <Resource kind="categories" {...props} />;
+export const CategoriesPage = (props) => (
+  <Resource kind="categories" {...props} categories={props.categories || props.items} />
+);
 export const ArticlesPage = (props) => <Resource kind="articles" {...props} />;
 
 function Resource({ kind, items, categories, token, onSave, onDelete }) {
@@ -22,41 +52,122 @@ function Resource({ kind, items, categories, token, onSave, onDelete }) {
   const [error, setError] = useState("");
   const filtered = items.filter((item) => `${item.name || item.title} ${item.sku || ""}`.toLowerCase().includes(query.toLowerCase()));
   const create = () => {
-    const values = Object.fromEntries(schema.fields.map(([key, , type]) => [key, type === "check" ? ["is_active", "is_available"].includes(key) : ""]));
-    if (kind === "products") values.category = safeCategories[0]?.id || "";
+  const values = Object.fromEntries(
+    schema.fields.map(([key, , type]) => [
+        key,
+        type === "check" ? ["is_active", "is_available"].includes(key) : "",
+      ])
+    );
+    if (kind === "products") {
+      values.category = safeCategories[0]?.id || "";
+      values.discount_mode = "none";
+    }
     setRecord({ id: null, ...values });
   };
-  const submit = async (form, id) => {
-    const payload = { ...form };
-    if (kind === "products") {
-      payload.category = Number(form.category);
-      payload.cost_price = Number(form.cost_price || 0);
-      payload.discount_starts_at = form.discount_starts_at ? new Date(form.discount_starts_at).toISOString() : null;
-      payload.discount_ends_at = form.discount_ends_at ? new Date(form.discount_ends_at).toISOString() : null;
-      try {
-        payload.specifications = Object.fromEntries(String(form.specifications || "").split("\n").map((line) => line.split(":")).filter((parts) => parts.length > 1 && parts[0].trim()).map(([key, ...value]) => [key.trim(), value.join(":").trim()]));
-      } catch { payload.specifications = {}; }
-      const oldPrice = Number(form.compare_at_price || form.price || 0);
-      if (form.discount_mode === "percent" && Number(form.discount_percent) > 0) {
-        payload.compare_at_price = oldPrice;
-        payload.price = Math.round(oldPrice * (100 - Number(form.discount_percent)) / 100);
-      } else if (form.discount_mode === "manual" && Number(form.sale_price) > 0) {
-        payload.price = Number(form.sale_price);
-        payload.compare_at_price = oldPrice > payload.price ? oldPrice : payload.price;
-      } else {
-        payload.price = Number(form.price || 0);
-        payload.compare_at_price = form.compare_at_price === "" ? null : Number(form.compare_at_price);
-      }
-      delete payload.discount_mode;
-      delete payload.discount_percent;
-      delete payload.sale_price;
+
+const submit = async (form, id) => {
+  const payload = { ...form };
+  if (kind === "products") {
+    payload.category = Number(form.category);
+    payload.cost_price = Number(form.cost_price || 0);
+
+    const basePrice = Number(form.price || 0);
+    if (form.discount_mode === "percent" && Number(form.discount_percent) > 0) {
+      payload.compare_at_price = basePrice;
+      payload.price = Math.round(basePrice * (100 - Number(form.discount_percent)) / 100);
+    } else if (form.discount_mode === "manual" && Number(form.sale_price) > 0 && Number(form.sale_price) < basePrice) {
+      payload.compare_at_price = basePrice;
+      payload.price = Number(form.sale_price);
+    } else {
+      payload.compare_at_price = null;
+      payload.price = basePrice;
     }
-    if (kind === "categories") { payload.parent = form.parent ? Number(form.parent) : null; payload.sort_order = Number(form.sort_order || 0); }
-    if (kind === "articles") payload.published_at = form.is_published ? new Date().toISOString() : null;
-    try { await onSave(schema.api, payload, id); setRecord(null); setError(""); } catch (reason) { setError(reason.message); }
-  };
+
+    // موجودی — اگر خالی بود، نفرست (بک‌اند نادیده می‌گیرد)
+    if (payload.stock_quantity === "" || payload.stock_quantity === null || payload.stock_quantity === undefined) {
+      delete payload.stock_quantity;
+    } else {
+      payload.stock_quantity = Number(payload.stock_quantity);
+    }
+
+    // پاکسازی فیلدهای کمکی
+    delete payload.discount_mode;
+    delete payload.discount_percent;
+    delete payload.sale_price;
+
+    try {
+      payload.specifications = Object.fromEntries(
+        String(form.specifications || "")
+          .split("\n")
+          .map((line) => line.split(":"))
+          .filter((parts) => parts.length > 1 && parts[0].trim())
+          .map(([key, ...value]) => [key.trim(), value.join(":").trim()])
+      );
+    } catch {
+      payload.specifications = {};
+    }
+
+    // حذف تاریخ‌ها اگر نوع تخفیف «بدون» است
+    if (form.discount_mode === "none" || !form.discount_mode) {
+      payload.discount_starts_at = null;
+      payload.discount_ends_at = null;
+    }
+  }
+  if (kind === "categories") {
+    payload.parent = form.parent ? Number(form.parent) : null;
+    payload.sort_order = Number(form.sort_order || 0);
+  }
+  if (kind === "articles") {
+    payload.published_at = form.is_published ? new Date().toISOString() : null;
+  }
+  try {
+    await onSave(schema.api, payload, id);
+    setRecord(null);
+    setError("");
+  } catch (reason) {
+    setError(reason.message);
+  }
+};
   return <div className="cms-content"><header className="cms-page-heading"><div><h2>{schema.title}</h2><p>{items.length} مورد ثبت شده؛ وضعیت انتشار و فعال‌بودن را هم کنترل کن.</p></div><div className="cms-page-actions"><input className="cms-search-input" placeholder="جستجو…" value={query} onChange={(event) => setQuery(event.target.value)} /><button className="cms-primary" onClick={create}><Icon name="add" />افزودن</button></div></header>{error && <p className="cms-inline-error">{error}</p>}
-    <div className="cms-table-wrap"><table className="cms-table"><thead><tr>{kind === "products" ? <><th>نام</th><th>شناسه</th><th>دسته</th><th>قیمت</th><th>وضعیت</th></> : <><th>عنوان</th><th>دسته</th><th>انتشار</th></>}<th>عملیات</th></tr></thead><tbody>{filtered.map((item) => <tr key={item.id}>{kind === "products" ? <><td>{item.name}</td><td>{item.sku}</td><td>{item.category_name}</td><td>{Number(item.price).toLocaleString("fa-IR")} تومان</td><td>{!item.is_active ? "پنهان" : item.is_available === false ? "ناموجود" : "موجود"}</td></> : <><td>{item.name || item.title}</td><td>{item.category || "—"}</td><td>{kind === "articles" ? (item.is_published ? "منتشرشده" : "پیش‌نویس") : (item.is_active ? "فعال" : "غیرفعال")}</td></>}<td><button onClick={() => setRecord(item)} title="ویرایش"><Icon name="edit" /></button><button onClick={() => window.confirm("حذف شود؟") && onDelete(schema.api, item.id)} title="حذف"><Icon name="delete" /></button></td></tr>)}</tbody></table></div>
+    <div className="cms-table-wrap"><table className="cms-table"><thead><tr>{kind === "products" ? <><th>نام</th><th>شناسه</th><th>دسته</th><th>قیمت</th><th>وضعیت</th></> : <><th>عنوان</th><th>دسته</th><th>انتشار</th></>}<th>عملیات</th></tr></thead><tbody>
+    {filtered.map((item) => (
+      <tr key={item.id}>
+        {kind === "products" ? (
+          <>
+            <td>{item.name}</td>
+            <td>{item.sku}</td>
+            <td>{item.category_name}</td>
+            <td>{Number(item.price).toLocaleString("fa-IR")} تومان</td>
+            <td>{!item.is_active ? "پنهان" : item.is_available === false ? "ناموجود" : "موجود"}</td>
+          </>
+        ) : kind === "categories" ? (
+          <>
+            <td>{item.name}</td>
+            <td>
+              {item.parent
+                ? (safeCategories.find((c) => c.id === item.parent)?.name || `#${item.parent}`)
+                : "—"}
+            </td>
+            <td>{item.is_active ? "فعال" : "غیرفعال"}</td>
+          </>
+        ) : (
+          <>
+            <td>{item.title}</td>
+            <td>{item.category || "—"}</td>
+            <td>{item.is_published ? "منتشرشده" : "پیش‌نویس"}</td>
+          </>
+        )}
+        <td>
+          <button onClick={() => setRecord(item)} title="ویرایش">
+            <Icon name="edit" />
+          </button>
+          <button onClick={() => window.confirm("حذف شود؟") && onDelete(schema.api, item.id)} title="حذف">
+            <Icon name="delete" />
+          </button>
+        </td>
+      </tr>
+    ))}
+</tbody></table></div>
     {record && <EditModal record={record} schema={schema} categories={safeCategories} token={token} onClose={() => setRecord(null)} onSave={submit} />}
   </div>;
 }
@@ -67,19 +178,71 @@ function EditModal({ record, schema, categories, token, onClose, onSave }) {
     schema.fields.forEach(([key, , type]) => { initial[key] = record[key] ?? (type === "check" ? key === "is_active" : ""); });
     if (schema.api === "products") {
       initial.category = record.category || categories[0]?.id || "";
-      initial.discount_mode = record.id && Number(record.compare_at_price) > Number(record.price) ? "percent" : "none";
-      initial.discount_percent = record.id && Number(record.compare_at_price) > Number(record.price) ? Math.round((Number(record.compare_at_price) - Number(record.price)) * 100 / Number(record.compare_at_price)) : "";
-      initial.sale_price = record.price ?? "";
+      const hasDiscount = record.id && Number(record.compare_at_price) > Number(record.price);
+      initial.price = hasDiscount ? record.compare_at_price : (record.price ?? "");
+      initial.discount_mode = hasDiscount ? "percent" : "none";
+      initial.discount_percent = hasDiscount
+        ? Math.round((Number(record.compare_at_price) - Number(record.price)) * 100 / Number(record.compare_at_price))
+        : "";
+      initial.sale_price = hasDiscount ? record.price : "";
       initial.specifications = Object.entries(record.specifications || {}).map(([key, value]) => `${key}: ${value}`).join("\n");
-      initial.discount_starts_at = toDateTimeLocal(record.discount_starts_at);
-      initial.discount_ends_at = toDateTimeLocal(record.discount_ends_at);
+      initial.discount_starts_at = record.discount_starts_at || "";
+      initial.discount_ends_at = record.discount_ends_at || "";
+      initial.stock_quantity = record.stock_quantity ?? "";
     }
     return initial;
   });
   const [error, setError] = useState("");
   const set = (key, value) => setValues((old) => ({ ...old, [key]: value }));
   const submit = async (event) => { event.preventDefault(); setError(""); try { await onSave(values, record.id); } catch (reason) { setError(reason.message); } };
-  return <div className="cms-modal-shade" onClick={onClose}><form className="cms-modal" onSubmit={submit} onClick={(event) => event.stopPropagation()}><header><h2>{record.id ? "ویرایش" : "افزودن"} {schema.title}</h2><button type="button" onClick={onClose}><Icon name="close" /></button></header><section className="cms-modal-fields">{schema.fields.filter(([key]) => !["discount_starts_at", "discount_ends_at"].includes(key) || values.discount_mode !== "none").map(([key, label, type, required]) => <EditorField key={key} fieldKey={key} label={label} type={type} required={required} value={values[key]} categories={categories} token={token} onChange={(value) => set(key, value)} />)}</section>{error && <p className="cms-inline-error">{error}</p>}<footer><button type="button" onClick={onClose}>انصراف</button><button className="cms-primary">ذخیرهٔ تغییرات</button></footer></form></div>;
+  return <div className="cms-modal-shade" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}><form className="cms-modal" onSubmit={submit}><header><h2>{record.id ? "ویرایش" : "افزودن"} {schema.title}</h2><button type="button" onClick={onClose}><Icon name="close" /></button></header><section className="cms-modal-fields">
+  {schema.fields
+    .filter(([key, , type]) => {
+      if (type === "select_discount") return true;
+      if (key === "discount_percent") return values.discount_mode === "percent";
+      if (key === "sale_price") return values.discount_mode === "manual";
+      if (key === "discount_starts_at" || key === "discount_ends_at") {
+        return values.discount_mode && values.discount_mode !== "none";
+      }
+      return true;
+    })
+    .map(([key, label, type, required, placeholder]) => (
+      <EditorField
+        key={key}
+        fieldKey={key}
+        label={label}
+        type={type}
+        required={required}
+        placeholder={placeholder}
+        value={values[key]}
+        categories={categories}
+        token={token}
+        record={record}
+        onChange={(value) => set(key, value)}
+      />
+    ))}
+
+  {schema.api === "products" && values.discount_mode === "percent"
+    && Number(values.price) > 0 && Number(values.discount_percent) > 0 && (
+    <div className="cms-price-preview">
+      قیمت نهایی:{" "}
+      <strong>
+        {Math.round(Number(values.price) * (100 - Number(values.discount_percent)) / 100).toLocaleString("fa-IR")} تومان
+      </strong>
+    </div>
+  )}
+
+  {schema.api === "products" && values.discount_mode === "manual"
+    && Number(values.price) > 0 && Number(values.sale_price) > 0
+    && Number(values.sale_price) < Number(values.price) && (
+    <div className="cms-price-preview">
+      درصد تخفیف:{" "}
+      <strong>
+        {Math.round((1 - Number(values.sale_price) / Number(values.price)) * 100)}٪
+      </strong>
+    </div>
+  )}
+</section>{error && <p className="cms-inline-error">{error}</p>}<footer><button type="button" onClick={onClose}>انصراف</button><button className="cms-primary">ذخیرهٔ تغییرات</button></footer></form></div>;
 }
 
 function toDateTimeLocal(value) {
@@ -88,13 +251,102 @@ function toDateTimeLocal(value) {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }
 
-function EditorField({ fieldKey, label, type, required, value, categories, token, onChange }) {
-  if (type === "check") return <label className="cms-check"><input type="checkbox" checked={Boolean(value)} onChange={(event) => onChange(event.target.checked)} />{label}</label>;
-  if (type === "select_discount") return <label className="cms-field"><span>{label}</span><select value={value || "none"} onChange={(event) => onChange(event.target.value)}><option value="none">بدون تخفیف</option><option value="percent">درصد تخفیف</option><option value="manual">قیمت نهایی دستی</option></select></label>;
-  if (type === "textarea" || type === "longtext" || type === "specifications") return <label className="cms-field wide"><span>{label}</span><textarea rows={type === "longtext" ? 9 : type === "specifications" ? 6 : 4} required={required} value={value || ""} onChange={(event) => onChange(event.target.value)} placeholder={type === "specifications" ? "مثال:\nترکیبات: شیر تازه\nماندگاری: ۵ روز" : ""} /></label>;
-  if (type === "image") return <ImageField label={label} value={value} token={token} onChange={onChange} />;
-  if (type === "category") { const categoryOptions = Array.isArray(categories) ? categories : []; return <label className="cms-field"><span>{label}</span><select value={value || ""} onChange={(event) => onChange(event.target.value)}><option value="">بدون دسته</option>{categoryOptions.map((category) => <option value={category.id} key={category.id}>{category.name}</option>)}</select></label>; }
-  return <label className="cms-field"><span>{label}</span><input type={type === "number" ? "number" : type === "datetime-local" ? type : "text"} required={required} value={value ?? ""} onChange={(event) => onChange(event.target.value)} /></label>;
+function EditorField({ fieldKey, label, type, required, placeholder, value, categories, token, record, onChange }) {
+  if (type === "check") {
+    return (
+      <label className="cms-check">
+        <input type="checkbox" checked={Boolean(value)} onChange={(event) => onChange(event.target.checked)} />
+        {label}
+      </label>
+    );
+  }
+  if (type === "select_discount") {
+    return (
+      <label className="cms-field">
+        <span>{label}</span>
+        <select value={value || "none"} onChange={(event) => onChange(event.target.value)}>
+          <option value="none">بدون تخفیف</option>
+          <option value="percent">درصد تخفیف</option>
+          <option value="manual">قیمت دستی</option>
+        </select>
+      </label>
+    );
+  }
+  if (type === "textarea" || type === "longtext" || type === "specifications") {
+    return (
+      <label className="cms-field wide">
+        <span>{label}</span>
+        <textarea
+          rows={type === "longtext" ? 9 : type === "specifications" ? 6 : 4}
+          required={required}
+          value={value || ""}
+          placeholder={type === "specifications" ? "مثال:\nترکیبات: شیر تازه\nماندگاری: ۵ روز" : placeholder || ""}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      </label>
+    );
+  }
+  if (type === "image") {
+    return <ImageField label={label} value={value} token={token} onChange={onChange} />;
+  }
+  if (type === "category") {
+    const categoryOptions = (Array.isArray(categories) ? categories : [])
+      .filter((c) => !record?.id || c.id !== record.id);
+    return (
+      <label className="cms-field">
+        <span>{label}</span>
+        <select value={value || ""} onChange={(event) => onChange(event.target.value)}>
+          <option value="">بدون دسته</option>
+          {categoryOptions.map((category) => (
+            <option value={category.id} key={category.id}>{category.name}</option>
+          ))}
+        </select>
+      </label>
+    );
+  }
+  if (type === "jalali_datetime") {
+  const dateValue = value ? new Date(value) : null;
+  return (
+    <label className="cms-field">
+      <span>{label}</span>
+      <DatePicker
+        value={dateValue}
+        onChange={(date) => {
+          if (!date) return onChange("");
+          try {
+            const jsDate = date?.toDate ? date.toDate() : date;
+            if (jsDate instanceof Date && !Number.isNaN(jsDate.getTime())) {
+              onChange(jsDate.toISOString());
+            } else {
+              onChange("");
+            }
+          } catch {
+            onChange("");
+          }
+        }}
+        calendar={persian}
+        locale={persian_fa}
+        format="YYYY/MM/DD"
+        calendarPosition="bottom-right"
+        containerClassName="cms-datepicker"
+        editable={false}
+        portal
+      />
+    </label>
+  );
+}
+  return (
+    <label className="cms-field">
+      <span>{label}</span>
+      <input
+        type={type === "number" ? "number" : "text"}
+        required={required}
+        value={value ?? ""}
+        placeholder={placeholder || ""}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </label>
+  );
 }
 
 function ImageField({ label, value, token, onChange }) {

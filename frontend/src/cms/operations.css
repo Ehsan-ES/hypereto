@@ -35,3 +35,36 @@
 .cms-sidebar-link-editor > .cms-home-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; padding: 9px; border: 1px solid var(--cms-border); border-radius: 8px; }
 .side-custom-banner { cursor: pointer; }
 @media (max-width: 700px) { .cms-report-columns, .cms-financial-stats { grid-template-columns: 1fr; } .cms-journal-line { grid-template-columns: 1fr; } .cms-report-filter { align-items: stretch; flex-direction: column; } }
+/* DatePicker (Jalali) */
+.cms-field .rmdp-container { width: 100%; }
+.cms-field .rmdp-input {
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid #e2e4ec;
+  border-radius: 7px;
+  background: #fff;
+  color: #303246;
+  font: inherit;
+  font-size: 11px;
+  outline: 0;
+}
+.cms-field .rmdp-input:focus {
+  border-color: #e66a73;
+  box-shadow: 0 0 0 3px #e6394612;
+}
+.cms-price-preview {
+  grid-column: 1 / -1;
+  padding: 10px 12px;
+  border-radius: 7px;
+  background: #fff7f0;
+  color: #c15400;
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid #ffe0c0;
+}
+.cms-price-preview strong {
+  font-size: 13px;
+  color: #e63946;
+}

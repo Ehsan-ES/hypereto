@@ -477,7 +477,7 @@ body:has(.story-overlay) { overflow: hidden; }
 .product-page-copy h1 { margin: 8px 0; color: var(--ink); font-size: clamp(24px, 3vw, 36px); line-height: 1.7; }
 .product-page-copy > p { color: var(--muted); font-size: 15px; line-height: 2.2; }
 .product-page-price { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 22px 0; }
-.product-page-price strong { color: var(--brand-red); font-size: 25px; }
+.product-page-price strong { color: #222; font-size: 25px; }
 .product-page-price .old-price { color: var(--brand-red); font-size: 14px; font-weight: 700; }
 .product-page-specs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 20px 0; }
 .product-page-specs span { display: grid; gap: 4px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }

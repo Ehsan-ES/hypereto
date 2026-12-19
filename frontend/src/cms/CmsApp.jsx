@@ -102,7 +102,7 @@ export default function CmsApp() {
       {error && <Notice kind="error" text={error} onClose={() => setError("")} />}{notice && <Notice kind="success" text={notice} onClose={() => setNotice("")} />}{busy && <div className="cms-loading">در حال همگام‌سازی…</div>}
       {!busy && page === "dashboard" && <Dashboard summary={data.summary} products={data.products} go={setPage} />}
       {!busy && page === "products" && <ProductsPage items={data.products} categories={data.categories} token={token} onSave={save} onDelete={remove} />}
-      {!busy && page === "categories" && <CategoriesPage items={data.categories} token={token} onSave={save} onDelete={remove} />}
+      {!busy && page === "categories" && <CategoriesPage items={data.categories} categories={data.categories} token={token} onSave={save} onDelete={remove} />}
       {!busy && page === "articles" && <ArticlesPage items={data.articles} token={token} onSave={save} onDelete={remove} />}
       {!busy && page === "home" && <HomePage block={data.block} products={data.products} categories={data.categories} token={token} onSave={(content, id) => save("content-blocks", { content }, id)} />}
       {!busy && page === "orders" && <OrdersPage items={data.orders} token={token} onRefresh={load} />}
