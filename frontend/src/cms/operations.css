@@ -64,7 +64,15 @@
   gap: 6px;
   border: 1px solid #ffe0c0;
 }
+
 .cms-price-preview strong {
   font-size: 13px;
   color: #e63946;
+}
+
+.cms-editor-hint {
+  margin: 4px 0 12px;
+  color: var(--cms-muted);
+  font-size: 11px;
+  line-height: 1.8;
 }

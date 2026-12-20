@@ -460,13 +460,154 @@ function ReportAccounts({ title, rows }) { return <section><h3>{title}</h3>{rows
 
 export function MediaPage({ items, token, onRefresh }) {
   const [error, setError] = useState("");
-  const upload = async (event) => {
-    const file = event.target.files?.[0]; event.target.value = ""; if (!file) return;
-    const form = new FormData(); form.append("file", file);
-    try { const response = await fetch(`${API_BASE_URL}/cms/media/`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form }); const result = await response.json(); if (!response.ok) throw new Error(result.detail || "آپلود ناموفق بود."); await onRefresh(); }
-    catch (reason) { setError(reason.message); }
+  const [selected, setSelected] = useState(() => new Set());
+  const [uploading, setUploading] = useState(false);
+
+  const toggle = (name) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
+      return next;
+    });
   };
-  return <div className="cms-content"><header className="cms-page-heading"><div><h2>کتابخانهٔ رسانه</h2><p>تصویرهای سایت را اینجا بارگذاری کن.</p></div><label className="cms-primary cms-file-button">آپلود تصویر<input type="file" accept="image/*" onChange={upload} /></label></header>{error && <p className="cms-inline-error">{error}</p>}<div className="cms-media-grid">{items.map((item) => <article key={item.name}><img src={item.url} alt={item.name} /><small>{item.name}</small></article>)}</div></div>;
+
+  const selectAll = () => {
+    if (selected.size === items.length) setSelected(new Set());
+    else setSelected(new Set(items.map((i) => i.name)));
+  };
+
+  const deleteOne = async (name) => {
+    if (!window.confirm(`حذف «${name}»؟`)) return;
+    setError("");
+    try {
+      const response = await fetch(`${API_BASE_URL}/cms/media/${encodeURIComponent(name)}/`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.detail || "حذف ناموفق بود.");
+      }
+      setSelected((prev) => {
+        const next = new Set(prev);
+        next.delete(name);
+        return next;
+      });
+      await onRefresh();
+    } catch (reason) {
+      setError(reason.message);
+    }
+  };
+
+  const deleteSelected = async () => {
+    if (!selected.size) return;
+    if (!window.confirm(`حذف ${selected.size} فایل؟`)) return;
+    setError("");
+    try {
+      const response = await fetch(`${API_BASE_URL}/cms/media/bulk-delete/`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ names: [...selected] }),
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.detail || "حذف ناموفق بود.");
+      }
+      setSelected(new Set());
+      await onRefresh();
+    } catch (reason) {
+      setError(reason.message);
+    }
+  };
+
+  const upload = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setError("");
+    setUploading(true);
+    const form = new FormData();
+    form.append("file", file);
+    try {
+      const response = await fetch(`${API_BASE_URL}/cms/media/`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: form,
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.detail || "آپلود ناموفق بود.");
+      await onRefresh();
+    } catch (reason) {
+      setError(reason.message);
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  return (
+    <div className="cms-content">
+      <header className="cms-page-heading">
+        <div>
+          <h2>کتابخانهٔ رسانه</h2>
+          <p>
+            {items.length.toLocaleString("fa-IR")} فایل
+            {selected.size > 0 && ` — ${selected.size.toLocaleString("fa-IR")} انتخاب شده`}
+          </p>
+        </div>
+        <div className="cms-page-actions">
+          {items.length > 0 && (
+            <>
+              <button className="cms-outline" onClick={selectAll}>
+                {selected.size === items.length ? "لغو انتخاب همه" : "انتخاب همه"}
+              </button>
+              {selected.size > 0 && (
+                <button className="cms-outline danger" onClick={deleteSelected}>
+                  <Icon name="delete" /> حذف {selected.size.toLocaleString("fa-IR")} مورد
+                </button>
+              )}
+            </>
+          )}
+          <label className="cms-primary cms-file-button">
+            {uploading ? "در حال آپلود…" : "آپلود تصویر"}
+            <input type="file" accept="image/*" onChange={upload} disabled={uploading} />
+          </label>
+        </div>
+      </header>
+      {error && <p className="cms-inline-error">{error}</p>}
+      {items.length === 0 && <p className="cms-empty">هنوز تصویری آپلود نشده است.</p>}
+      <div className="cms-media-grid">
+        {items.map((item) => (
+          <article
+            key={item.name}
+            className={selected.has(item.name) ? "selected" : ""}
+          >
+            <label className="cms-media-check" title="انتخاب">
+              <input
+                type="checkbox"
+                checked={selected.has(item.name)}
+                onChange={() => toggle(item.name)}
+              />
+            </label>
+            <img src={item.url} alt={item.name} />
+            <div className="cms-media-meta">
+              <small title={item.name}>{item.name}</small>
+              <button
+                className="cms-media-delete"
+                onClick={() => deleteOne(item.name)}
+                title="حذف"
+              >
+                <Icon name="delete" />
+              </button>
+            </div>
+          </article>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 export function HomePage({ block, products, categories, token, onSave }) { return <HomeEditor block={block} products={products} categories={categories} token={token} onSave={onSave} />; }
@@ -480,13 +621,14 @@ function HomeEditor({ block, products, categories, token, onSave }) {
   const updateItem = (key, index, field, value) => update(key, content[key].map((item, i) => i === index ? { ...item, [field]: value } : item));
   const save = async () => { setError(""); setSaving(true); try { await onSave(content, block?.id); } catch (reason) { setError(reason.message); } finally { setSaving(false); } };
   const tabs = [
-  ["heroSlides", "بنرهای اصلی"],
-  ["heroSlides2", "بنر دوم"],
+  ["heroSlides", "بنر ۱"],
+  ["heroSlides2", "بنر ۲"],
+  ["deal", "پیشنهاد شگفت‌انگیز"],
+  ["sale", "حراج"],
   ["stories", "استوری‌ها"],
   ["benefits", "مزایا"],
   ["navItems", "نوار ناوبری"],
   ["sidebar", "سایدبار"],
-  ["offers", "پیشنهادها و تایمرها"],
   ["theme", "رنگ‌بندی"]
 ];
   return <div className="cms-content"><header className="cms-page-heading"><div><h2>ویرایش صفحهٔ اصلی</h2><p>تغییرها را با فرم ذخیره کن؛ نیازی به JSON نیست.</p></div><button className="cms-primary" disabled={!block || saving} onClick={save}>{saving ? "ذخیره…" : "ذخیرهٔ صفحه"}</button></header>{!block && <p className="cms-inline-error">تنظیمات صفحه پیدا نشد؛ migration دیتابیس را اجرا کن.</p>}{error && <p className="cms-inline-error">{error}</p>}<div className="cms-home-layout"><nav>{tabs.map(([key, label]) => <button className={tab === key ? "active" : ""} key={key} onClick={() => setTab(key)}>{label}</button>)}</nav><section className="cms-home-panel">
@@ -528,6 +670,16 @@ function HomeEditor({ block, products, categories, token, onSave }) {
   </HomeCollection>
 )}
 
+{tab === "heroSlides" && (
+  <div className="cms-home-fields">
+    <HomeInput
+      label="چرخش خودکار Hero (ثانیه)"
+      value={(content.timers || {}).heroSeconds}
+      set={(v) => update("timers", { ...(content.timers || {}), heroSeconds: Number(v) || 5 })}
+    />
+  </div>
+)}
+
 {tab === "heroSlides2" && (
   <HomeCollection
     title="بنرهای دوم — اگر خالی باشد، از بنرهای اصلی استفاده می‌شود"
@@ -560,7 +712,8 @@ function HomeEditor({ block, products, categories, token, onSave }) {
     {tab === "benefits" && <HomeCollection title="مزیت‌های فروشگاه" items={content.benefits || []} add={() => update("benefits", [...(content.benefits || []), { icon: "verified", title: "مزیت جدید", desc: "توضیح", color: "#e63946" }])} remove={(i) => update("benefits", content.benefits.filter((_, n) => n !== i))}>{(item, i) => <><HomeInput label="عنوان" value={item.title} set={(v) => updateItem("benefits", i, "title", v)} /><HomeInput label="توضیح" value={item.desc} set={(v) => updateItem("benefits", i, "desc", v)} /><HomeInput label="آیکون Material" value={item.icon} set={(v) => updateItem("benefits", i, "icon", v)} /><HomeColor label="رنگ" value={item.color} set={(v) => updateItem("benefits", i, "color", v)} /></>}</HomeCollection>}
     {tab === "navItems" && <HomeCollection title="لینک‌های navbar" items={content.navItems || []} add={() => update("navItems", [...(content.navItems || []), { label: "لینک تازه", icon: "link", route: "home", color: "#e63946" }])} remove={(i) => update("navItems", content.navItems.filter((_, n) => n !== i))}>{(item, i) => <><HomeInput label="عنوان" value={item.label} set={(v) => updateItem("navItems", i, "label", v)} /><HomeInput label="آیکون Material" value={item.icon} set={(v) => updateItem("navItems", i, "icon", v)} /><HomeInput label="مسیر" value={item.route} set={(v) => updateItem("navItems", i, "route", v)} /><HomeColor label="رنگ" value={item.color} set={(v) => updateItem("navItems", i, "color", v)} /></>}</HomeCollection>}
     {tab === "sidebar" && <SidebarSectionsEditor sections={content.sidebarSections || []} products={products} categories={categories || []} token={token} setSections={(sections) => update("sidebarSections", sections)} />}
-    {tab === "offers" && <OfferEditor content={content} products={products} update={update} />}
+    {tab === "deal" && <DealEditor content={content} products={products} update={update} />}
+    {tab === "sale" && <SaleEditor content={content} products={products} update={update} />}
     {tab === "theme" && <ThemeEditor value={content.theme || {}} set={(v) => update("theme", v)} />}
   </section></div></div>;
 }
@@ -608,66 +761,72 @@ function HomeInput({ label, value, set }) { return <label className="cms-field">
 function HomeTextarea({ label, value, set }) { return <label className="cms-field wide"><span>{label}</span><textarea rows={4} value={value || ""} onChange={(event) => set(event.target.value)} /></label>; }
 function HomeImage({ label, token, value, set }) { const upload = async (event) => { const file = event.target.files?.[0]; if (!file) return; const body = new FormData(); body.append("file", file); const response = await fetch(`${API_BASE_URL}/cms/media/`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body }); const result = await response.json(); if (response.ok) set(result.url); }; return <label className="cms-field"><span>{label}</span><input value={value || ""} onChange={(event) => set(event.target.value)} placeholder="URL تصویر یا بارگذاری" /><input type="file" accept="image/*" onChange={upload} /></label>; }
 function HomeColor({ label, value, set }) { return <label className="cms-field"><span>{label}</span><input type="color" value={value || "#e63946"} onChange={(event) => set(event.target.value)} /></label>; }
-function OfferEditor({ content, products, update }) {
+function toggleId(arr, id) {
+  const numId = Number(id);
+  return arr.includes(numId) ? arr.filter((x) => x !== numId) : [...arr, numId];
+}
+
+function DealEditor({ content, products, update }) {
   const timers = content.timers || {};
-  const dealIds = (content.dealProductIds || []).map(Number);
-  const saleIds = (content.saleProductIds || []).map(Number);
-  const toggleIds = (key, currentIds, id) => {
-    const numId = Number(id);
-    update(
-      key,
-      currentIds.includes(numId)
-        ? currentIds.filter((x) => x !== numId)
-        : [...currentIds, numId]
-    );
-  };
+  const ids = (content.dealProductIds || []).map(Number);
   return (
     <div>
-      <h2>پیشنهادها، حراج و تایمرها</h2>
-
+      <h2>محصولات پیشنهاد شگفت‌انگیز</h2>
+      <p className="cms-editor-hint">
+        این محصولات در کاروسل «پیشنهاد شگفت‌انگیز» صفحه اصلی نمایش داده می‌شوند.
+      </p>
       <div className="cms-product-select">
-        <b>پیشنهاد شگفت‌انگیز</b>
+        {products.length === 0 && <p>محصولی ثبت نشده.</p>}
         {products.map((item) => (
           <label key={item.id}>
             <input
               type="checkbox"
-              checked={dealIds.includes(Number(item.id))}
-              onChange={() => toggleIds("dealProductIds", dealIds, item.id)}
+              checked={ids.includes(Number(item.id))}
+              onChange={() => update("dealProductIds", toggleId(ids, item.id))}
             />
-            {item.name}
+            {item.name} — {Number(item.price).toLocaleString("fa-IR")} تومان
           </label>
         ))}
       </div>
-
-      <div className="cms-product-select">
-        <b>بخش حراج</b>
-        {products.map((item) => (
-          <label key={item.id}>
-            <input
-              type="checkbox"
-              checked={saleIds.includes(Number(item.id))}
-              onChange={() => toggleIds("saleProductIds", saleIds, item.id)}
-            />
-            {item.name}
-          </label>
-        ))}
-      </div>
-
       <div className="cms-home-fields">
-        {[
-          ["heroSeconds", "چرخش Hero"],
-          ["railSeconds", "تایمر شگفت‌انگیز"],
-          ["saleSeconds", "تایمر حراج"],
-        ].map(([key, label]) => (
-          <HomeInput
-            key={key}
-            label={`${label} (ثانیه)`}
-            value={timers[key]}
-            set={(value) =>
-              update("timers", { ...timers, [key]: Number(value) || 1 })
-            }
-          />
+        <HomeInput
+          label="تایمر پیشنهاد شگفت‌انگیز (ثانیه)"
+          value={timers.railSeconds}
+          set={(v) => update("timers", { ...timers, railSeconds: Number(v) || 115122 })}
+        />
+      </div>
+    </div>
+  );
+}
+
+function SaleEditor({ content, products, update }) {
+  const timers = content.timers || {};
+  const ids = (content.saleProductIds || []).map(Number);
+  return (
+    <div>
+      <h2>محصولات حراج</h2>
+      <p className="cms-editor-hint">
+        این محصولات در بخش «حراج» صفحه اصلی نمایش داده می‌شوند.
+      </p>
+      <div className="cms-product-select">
+        {products.length === 0 && <p>محصولی ثبت نشده.</p>}
+        {products.map((item) => (
+          <label key={item.id}>
+            <input
+              type="checkbox"
+              checked={ids.includes(Number(item.id))}
+              onChange={() => update("saleProductIds", toggleId(ids, item.id))}
+            />
+            {item.name} — {Number(item.price).toLocaleString("fa-IR")} تومان
+          </label>
         ))}
+      </div>
+      <div className="cms-home-fields">
+        <HomeInput
+          label="تایمر حراج (ثانیه)"
+          value={timers.saleSeconds}
+          set={(v) => update("timers", { ...timers, saleSeconds: Number(v) || 115122 })}
+        />
       </div>
     </div>
   );

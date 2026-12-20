@@ -2,3 +2,59 @@
 
 @media(max-width:900px){.cms-app{grid-template-columns:205px minmax(0,1fr)}.cms-main{padding:0 18px 24px}.cms-topbar{margin-inline:-18px;padding-inline:18px}.cms-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.cms-category-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.cms-home-layout{grid-template-columns:1fr}.cms-home-layout>nav{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:620px){.cms-app{grid-template-columns:1fr}.cms-sidebar{position:static;height:auto;padding:10px}.cms-logo{margin:0 3px 10px}.cms-nav-title,.cms-sidebar-user{display:none!important}.cms-sidebar nav{display:flex;overflow:auto}.cms-sidebar nav button{width:auto;flex:0 0 auto;padding:8px}.cms-sidebar nav button span:not(.cms-icon){display:none}.cms-main{padding:0 12px 20px}.cms-topbar{min-height:68px;margin:0 -12px 14px;padding:8px 12px}.cms-top-actions>a{font-size:0}.cms-welcome{padding:18px}.cms-stats{gap:7px}.cms-stats>button{padding:10px}.cms-shortcut-grid{grid-template-columns:repeat(2,1fr)}.cms-category-grid{grid-template-columns:1fr}.cms-page-heading{align-items:flex-start;flex-wrap:wrap}.cms-modal-fields,.cms-home-fields,.cms-nested-slide{grid-template-columns:1fr}.cms-home-layout>nav{grid-template-columns:repeat(2,1fr)}.cms-recent{grid-template-columns:35px 1fr 90px}.cms-recent small{display:none}.cms-theme-grid{grid-template-columns:repeat(2,1fr)}}
+/* Media library delete controls */
+.cms-media-grid article { position: relative; }
+.cms-media-grid article.selected {
+  border-color: var(--cms-red);
+  box-shadow: 0 0 0 2px rgba(230, 57, 70, 0.18);
+}
+.cms-media-check {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.95);
+  border-radius: 5px;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+.cms-media-check input {
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+  accent-color: var(--cms-red);
+}
+.cms-media-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+}
+.cms-media-meta small {
+  flex: 1;
+  overflow: hidden;
+  padding: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cms-media-delete {
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #bc2937;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: background 0.15s;
+}
+.cms-media-delete:hover {
+  background: #fff0ef;
+}

@@ -81,3 +81,34 @@ def cms_media(request):
         "name": Path(name).name,
         "url": request.build_absolute_uri(default_storage.url(name)),
     }, status=status.HTTP_201_CREATED)
+
+@api_view(["DELETE"])
+@permission_classes([IsAdminUser])
+def cms_media_delete(request, name):
+    """حذف یک تصویر از uploads."""
+    if not name or "/" in name or "\\" in name or ".." in name:
+        return Response({"detail": "نام فایل نامعتبر است."}, status=status.HTTP_400_BAD_REQUEST)
+    try:
+        default_storage.delete(f"uploads/{name}")
+    except FileNotFoundError:
+        return Response({"detail": "فایل پیدا نشد."}, status=status.HTTP_404_NOT_FOUND)
+    return Response(status=status.HTTP_204_NO_CONTENT)
+
+@api_view(["POST"])
+@permission_classes([IsAdminUser])
+def cms_media_bulk_delete(request):
+    """حذف گروهی چند تصویر."""
+    names = request.data.get("names")
+    if not isinstance(names, list) or not names:
+        return Response({"detail": "لیست نام‌ها ارسال نشده."}, status=status.HTTP_400_BAD_REQUEST)
+    deleted, failed = [], []
+    for raw in names:
+        if not isinstance(raw, str) or not raw or "/" in raw or "\\" in raw or ".." in raw:
+            failed.append(raw)
+            continue
+        try:
+            default_storage.delete(f"uploads/{raw}")
+            deleted.append(raw)
+        except FileNotFoundError:
+            failed.append(raw)
+    return Response({"deleted": deleted, "failed": failed})

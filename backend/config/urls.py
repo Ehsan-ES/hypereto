@@ -6,7 +6,7 @@ from rest_framework.routers import DefaultRouter
 from apps.catalog.views import CategoryViewSet, ProductViewSet
 from apps.accounting.views import AccountViewSet, JournalEntryViewSet, financial_report
 from apps.commerce.views import OrderViewSet
-from apps.content.views import BlogPostViewSet, ContentBlockViewSet, cms_media
+from apps.content.views import BlogPostViewSet, ContentBlockViewSet, cms_media, cms_media_delete, cms_media_bulk_delete
 from apps.core.views import cms_summary, health
 from apps.fulfillment.views import DeliverySlotViewSet, ShipmentViewSet
 from apps.identity.views import cms_login, request_otp, verify_otp
@@ -32,6 +32,8 @@ urlpatterns = [
     path("api/v1/cms/summary/", cms_summary, name="cms-summary"),
     path("api/v1/cms/reports/financial/", financial_report, name="financial-report"),
     path("api/v1/auth/cms/login/", cms_login, name="cms-login"),
+    path("api/v1/cms/media/bulk-delete/", cms_media_bulk_delete, name="cms-media-bulk-delete"),
+    path("api/v1/cms/media/<str:name>/", cms_media_delete, name="cms-media-delete"),
     path("api/v1/cms/media/", cms_media, name="cms-media"),
     path("api/v1/auth/otp/request/", request_otp, name="request-otp"),
     path("api/v1/auth/otp/verify/", verify_otp, name="verify-otp"),
