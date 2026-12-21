@@ -1005,7 +1005,7 @@ export function CustomersPage({ items, token, onRefresh }) {
 
   const filtered = items.filter((c) => {
     const q = query.toLowerCase();
-    return !q || `${c.email || ""} ${c.username || ""} ${c.first_name || ""} ${c.last_name || ""}`.toLowerCase().includes(q);
+    return !q || `${c.email || ""} ${c.username || ""} ${c.first_name || ""} ${c.last_name || ""} ${c.phone_number || ""}`.toLowerCase().includes(q);
   });
 
   const toggle = async (c, nextActive) => {
@@ -1039,12 +1039,13 @@ export function CustomersPage({ items, token, onRefresh }) {
         <div className="cms-table-wrap">
           <table className="cms-table">
             <thead>
-              <tr><th>ایمیل</th><th>نام</th><th>تاریخ عضویت</th><th>وضعیت</th><th>عملیات</th></tr>
+              <tr><th>ایمیل</th><th>موبایل</th><th>نام</th><th>تاریخ عضویت</th><th>وضعیت</th><th>عملیات</th></tr>
             </thead>
             <tbody>
               {filtered.map((c) => (
                 <tr key={c.id}>
-                  <td dir="ltr">{c.email || c.username}</td>
+                  <td dir="ltr" style={{ textAlign: "right" }}>{c.email || c.username}</td>
+                  <td dir="ltr" style={{ textAlign: "right" }}>{c.phone_number || "—"}</td>
                   <td>{[c.first_name, c.last_name].filter(Boolean).join(" ") || "—"}</td>
                   <td>{c.date_joined ? new Date(c.date_joined).toLocaleDateString("fa-IR") : "—"}</td>
                   <td>{c.is_active ? "فعال" : "غیرفعال"}</td>

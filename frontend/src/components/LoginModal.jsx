@@ -2,11 +2,12 @@ import React, { useState } from "react";
 import MaterialIcon from "./MaterialIcon.jsx";
 
 export default function LoginModal({ close, onAuthenticated }) {
-  const [mode, setMode] = useState("login"); // login | register
+  const [mode, setMode] = useState("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
+  const [phone, setPhone] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const apiBase = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000/api/v1";
@@ -20,7 +21,13 @@ export default function LoginModal({ close, onAuthenticated }) {
         const regRes = await fetch(`${apiBase}/auth/register/`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email, password, first_name: firstName, last_name: lastName }),
+          body: JSON.stringify({
+            email,
+            password,
+            first_name: firstName,
+            last_name: lastName,
+            phone_number: phone,
+          }),
         });
         const regData = await regRes.json();
         if (!regRes.ok) {
@@ -68,6 +75,14 @@ export default function LoginModal({ close, onAuthenticated }) {
           <>
             <input value={firstName} onChange={(e) => setFirstName(e.target.value)} placeholder="نام (اختیاری)" />
             <input value={lastName} onChange={(e) => setLastName(e.target.value)} placeholder="نام خانوادگی (اختیاری)" style={{ marginTop: 8 }} />
+            <input
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="شماره موبایل (مثال: ۰۹۱۲۱۲۳۴۵۶۷)"
+              dir="ltr"
+              inputMode="tel"
+              style={{ marginTop: 8 }}
+            />
           </>
         )}
         <input

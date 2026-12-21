@@ -4,7 +4,20 @@
 .page-home.container { max-width: 1440px; }
 
 /* ===== Deal rail v2 (red pulse timer + see-all) ===== */
-.deal-rail-v2 { margin: 28px 0; position: relative; }
+.deal-rail-v2 {
+  margin: 28px 0;
+  position: relative;
+  border: 1px solid var(--line, #e9ede9);
+  border-radius: 14px;
+  padding: 16px;
+  background: var(--paper, #fff);
+}
+
+.deal-rail-v2--sale {
+  border-color: #f5e4d5;
+  background: #fffaf5;
+}
+
 .deal-rail-v2__header {
   display: flex; align-items: center; justify-content: space-between;
   gap: 12px; margin-bottom: 12px;
@@ -41,6 +54,7 @@
   touch-action: pan-y;
   user-select: none;
   position: relative;
+  direction: ltr;
 }
 .deal-rail-v2__viewport:active { cursor: grabbing; }
 .deal-rail-v2__track {
@@ -54,36 +68,36 @@
 .deal-rail-v2__item { flex: 0 0 190px; }
 
 /* ===== Category tiles row (خرید از دسته‌بندی) — flex wrap ===== */
-.category-tiles-row { margin: 28px 0; }
+.category-tiles-row { margin: 32px 0; }
 .category-tiles-row__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 .category-tiles-row__title {
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 700;
   color: #222;
 }
 .category-tiles-row__track {
   display: flex;
   flex-wrap: wrap;
-  gap: 14px;
+  gap: 18px;
 }
 .category-tiles-row__item {
   flex: 0 0 auto;
-  width: 148px;
+  width: 196px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   cursor: pointer;
   background: transparent;
   border: 0;
   font-family: inherit;
-  padding: 12px 8px;
-  border-radius: 14px;
+  padding: 14px 10px;
+  border-radius: 16px;
   transition: background .2s, transform .2s;
 }
 .category-tiles-row__item:hover {
@@ -91,13 +105,13 @@
   transform: translateY(-2px);
 }
 .category-tiles-row__image {
-  width: 108px;
-  height: 108px;
-  border-radius: 16px;
+  width: 140px;
+  height: 140px;
+  border-radius: 18px;
   display: grid;
   place-items: center;
   background: #fff;
-  box-shadow: 0 3px 12px rgba(0,0,0,.08);
+  box-shadow: 0 4px 16px rgba(0,0,0,.10);
   overflow: hidden;
   color: var(--brand-red, #e63946);
 }
@@ -107,7 +121,7 @@
   object-fit: cover;
 }
 .category-tiles-row__name {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   text-align: center;
   color: #333;
@@ -117,23 +131,23 @@
 @media (max-width: 640px) {
   .category-tiles-row { margin: 20px 0; }
   .category-tiles-row__title { font-size: 16px; }
-  .category-tiles-row__track { gap: 8px; }
+  .category-tiles-row__track { gap: 10px; }
   .category-tiles-row__item {
-    flex: 0 0 calc(25% - 6px);
-    width: calc(25% - 6px);
-    padding: 6px 4px;
-    gap: 6px;
+    flex: 0 0 calc(50% - 5px);
+    width: calc(50% - 5px);
+    padding: 10px 6px;
+    gap: 8px;
   }
   .category-tiles-row__image {
     width: 100%;
     height: auto;
     aspect-ratio: 1;
-    max-width: 72px;
-    border-radius: 10px;
+    max-width: 140px;
+    border-radius: 14px;
   }
   .category-tiles-row__name {
-    font-size: 10px;
-    line-height: 1.3;
+    font-size: 13px;
+    line-height: 1.4;
   }
 }
 

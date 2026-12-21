@@ -514,34 +514,71 @@ function HeroCarousel({ slides, seconds, onSlideClick }) {
 function DealRailV2({
   items, variant, title, seconds, id, changeCart, cart, onViewProduct, onQuickView, onSeeAll,
 }) {
-  const innerRef = useRef(null);
+  const viewportRef = useRef(null);
+  const trackRef = useRef(null);
   const [paused, setPaused] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [copies, setCopies] = useState(8); // initial safe: 8 copies → 24+ cards for 3-item list
   const xRef = useRef(0);
+  const unitRef = useRef(0);
   const dragRef = useRef({ startX: 0, x0: 0 });
   const lastTimeRef = useRef(0);
+  const count = items.length;
 
+  // Measure the exact width of one full set (unit) and ensure enough copies
+  // so that at any x in (-unit, 0], the remaining track to the right >= viewport width.
   useEffect(() => {
-    if (!items.length) return undefined;
+    if (count < 2) return undefined;
+    const vp = viewportRef.current;
+    const tr = trackRef.current;
+    if (!vp || !tr) return undefined;
+
+    const measure = () => {
+      const kids = tr.children;
+      if (kids.length < count * 2) return;
+      // Physical left difference is always positive when track is direction:ltr.
+      const unit = kids[count].getBoundingClientRect().left - kids[0].getBoundingClientRect().left;
+      if (!(unit > 0)) return;
+      unitRef.current = unit;
+      const vw = vp.getBoundingClientRect().width;
+      if (!(vw > 0)) return;
+      // Need (copies - 1) * unit >= vw  →  copies >= ceil(vw/unit) + 1.
+      // Add +2 safety margin, clamp [4, 12].
+      const needed = Math.min(12, Math.max(4, Math.ceil(vw / unit) + 2));
+      setCopies((c) => (c === needed ? c : needed));
+    };
+
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(vp);
+    const mo = new MutationObserver(measure);
+    mo.observe(tr, { childList: true });
+    return () => { ro.disconnect(); mo.disconnect(); };
+  }, [count]);
+
+  // rAF loop. Normalizes x into (-unit, 0] with while → resilient to any drag/drift.
+  useEffect(() => {
+    if (count < 2) return undefined;
     let rafId;
     const tick = (now) => {
       if (!lastTimeRef.current) lastTimeRef.current = now;
       const dt = Math.min(50, now - lastTimeRef.current);
       lastTimeRef.current = now;
-      const shouldPause = paused || dragging;
-      if (!shouldPause) xRef.current -= (dt / 1000) * 40;
-      const inner = innerRef.current;
-      if (inner) {
-        const half = inner.scrollWidth / 2;
-        if (half > 0 && xRef.current <= -half) xRef.current += half;
-        if (xRef.current > 0) xRef.current -= half;
-        inner.style.transform = `translateX(${xRef.current}px)`;
+      const unit = unitRef.current;
+      if (!paused && !dragging) xRef.current -= (dt / 1000) * 40;
+      if (unit > 0) {
+        while (xRef.current <= -unit) xRef.current += unit;
+        while (xRef.current > 0) xRef.current -= unit;
+        if (trackRef.current) trackRef.current.style.transform = `translateX(${xRef.current}px)`;
       }
       rafId = requestAnimationFrame(tick);
     };
     rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
-  }, [paused, dragging, items.length]);
+    return () => {
+      cancelAnimationFrame(rafId);
+      lastTimeRef.current = 0;
+    };
+  }, [paused, dragging, count]);
 
   const onPointerDown = (e) => {
     if (e.target.closest("button, a")) return;
@@ -554,7 +591,19 @@ function DealRailV2({
   };
   const onPointerUp = () => setDragging(false);
 
-  if (!items.length) return null;
+  if (!count) return null;
+
+  const staticMode = count < 2;
+  const rendered = [];
+  if (staticMode) {
+    rendered.push({ product: items[0], key: `static-${items[0].id}` });
+  } else {
+    for (let c = 0; c < copies; c++) {
+      for (let i = 0; i < count; i++) {
+        rendered.push({ product: items[i], key: `${items[i].id}-${c}-${i}` });
+      }
+    }
+  }
 
   return (
     <section className={`deal-rail-v2 deal-rail-v2--${variant}`} aria-label={title} id={id}>
@@ -576,6 +625,7 @@ function DealRailV2({
       </div>
       <div
         className="deal-rail-v2__viewport"
+        ref={viewportRef}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -583,9 +633,9 @@ function DealRailV2({
         onMouseEnter={() => setPaused(true)}
         onMouseLeave={() => setPaused(false)}
       >
-        <div className="deal-rail-v2__track" ref={innerRef}>
-          {[...items, ...items].map((product, i) => (
-            <div className="deal-rail-v2__item" key={`${product.id}-${i}`}>
+        <div className="deal-rail-v2__track" ref={trackRef}>
+          {rendered.map(({ product, key }) => (
+            <div className="deal-rail-v2__item" key={key}>
               <ProductCard
                 product={product}
                 changeCart={changeCart}

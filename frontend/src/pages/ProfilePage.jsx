@@ -57,7 +57,6 @@ export default function ProfilePage({ user, onLogout, onShop }) {
         <section className="profile-empty">
           <MaterialIcon name="person" size={36} />
           <h1>برای دیدن پروفایل وارد شو</h1>
-          <p>ورود امن با کد یکبارمصرف انجام می‌شود.</p>
         </section>
       </main>
     );
@@ -76,7 +75,7 @@ export default function ProfilePage({ user, onLogout, onShop }) {
         </div>
         <div>
           <span className="section-kicker">حساب کاربری هایپرتو</span>
-          <h1>سلام، خوش برگشتی!</h1>
+          <h1>سلام، خوش آمدی!</h1>
           <p>{user.identifier}</p>
         </div>
         <button className="logout-button" onClick={onLogout}>
@@ -143,7 +142,6 @@ export default function ProfilePage({ user, onLogout, onShop }) {
             <span>روش ورود</span>
             <b>{user.channel === "email" ? "ایمیل" : "شماره موبایل"}</b>
           </div>
-          <small>ورود با کد یکبارمصرف انجام می‌شود.</small>
         </section>
       </div>
     </main>
