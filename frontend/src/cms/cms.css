@@ -58,3 +58,38 @@
 .cms-media-delete:hover {
   background: #fff0ef;
 }
+
+/* Multi-role selector (chips) */
+.cms-role-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+.cms-role-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid #e2e4ec;
+  background: #fefefe;
+  font-size: 11px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+  user-select: none;
+}
+.cms-role-chip:hover {
+  border-color: #e66a73;
+  background: #fff7f6;
+}
+.cms-role-chip.selected {
+  background: #fff0ef;
+  border-color: #e63946;
+  color: #e63946;
+  font-weight: 700;
+}
+.cms-role-chip input {
+  margin: 0;
+  accent-color: #e63946;
+}

@@ -8,6 +8,7 @@ from rest_framework.permissions import IsAdminUser
 from rest_framework.response import Response
 from .models import BlogPost, ContentBlock
 from .serializers import BlogPostSerializer, ContentBlockSerializer
+from apps.core.permissions import has_any_role
 
 
 class BlogPostViewSet(viewsets.ModelViewSet):
@@ -15,6 +16,7 @@ class BlogPostViewSet(viewsets.ModelViewSet):
     serializer_class = BlogPostSerializer
     filter_backends = [filters.SearchFilter]
     search_fields = ["title", "excerpt", "body", "category"]
+    required_roles = ["content_manager", "super_admin"]
 
     def get_queryset(self):
         queryset = super().get_queryset()
@@ -36,6 +38,7 @@ class ContentBlockViewSet(viewsets.ModelViewSet):
     queryset = ContentBlock.objects.all()
     serializer_class = ContentBlockSerializer
     filterset_class = ContentBlockFilter
+    required_roles = ["content_manager", "super_admin"]
 
     def get_queryset(self):
         queryset = super().get_queryset()
@@ -59,7 +62,7 @@ def _image_extension(upload):
 
 
 @api_view(["GET", "POST"])
-@permission_classes([IsAdminUser])
+@permission_classes(has_any_role("content_manager", "super_admin"))
 def cms_media(request):
     if request.method == "GET":
         try:
@@ -83,7 +86,7 @@ def cms_media(request):
     }, status=status.HTTP_201_CREATED)
 
 @api_view(["DELETE"])
-@permission_classes([IsAdminUser])
+@permission_classes(has_any_role("content_manager", "super_admin"))
 def cms_media_delete(request, name):
     """حذف یک تصویر از uploads."""
     if not name or "/" in name or "\\" in name or ".." in name:
@@ -95,7 +98,7 @@ def cms_media_delete(request, name):
     return Response(status=status.HTTP_204_NO_CONTENT)
 
 @api_view(["POST"])
-@permission_classes([IsAdminUser])
+@permission_classes(has_any_role(["content_manager", "super_admin"]))
 def cms_media_bulk_delete(request):
     """حذف گروهی چند تصویر."""
     names = request.data.get("names")

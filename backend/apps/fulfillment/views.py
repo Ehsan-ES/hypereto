@@ -10,6 +10,7 @@ class ShipmentViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAdminUser]
     filterset_fields = ["status", "carrier"]
     search_fields = ["tracking_code", "order__id"]
+    required_roles = ["fulfillment_manager", "super_admin"]
 
 
 class DeliverySlotViewSet(viewsets.ModelViewSet):
@@ -17,3 +18,4 @@ class DeliverySlotViewSet(viewsets.ModelViewSet):
     serializer_class = DeliverySlotSerializer
     permission_classes = [IsAdminUser]
     filterset_fields = ["is_active"]
+    required_roles = ["fulfillment_manager", "super_admin"]

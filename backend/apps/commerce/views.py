@@ -13,6 +13,7 @@ from .serializers import OrderCreateSerializer, OrderSerializer
 class OrderViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
     http_method_names = ["get", "post", "patch", "head", "options"]
+    required_roles = ["order_manager", "super_admin"]
 
     def get_serializer_class(self):
         return OrderCreateSerializer if self.action == "create" else OrderSerializer

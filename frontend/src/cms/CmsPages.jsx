@@ -832,3 +832,235 @@ function SaleEditor({ content, products, update }) {
   );
 }
 function ThemeEditor({ value, set }) { const labels = { primary: "قرمز اصلی", yellow: "زرد", orange: "نارنجی", pink: "صورتی", lilac: "یاسی", gold: "طلایی" }; return <div className="cms-theme-grid">{Object.entries(labels).map(([key, label]) => <label className="cms-field" key={key}><span>{label}</span><input type="color" value={value[key] || "#e63946"} onChange={(event) => set({ ...value, [key]: event.target.value })} /></label>)}</div>; }
+
+function toggleRole(roles, role) {
+  return roles.includes(role) ? roles.filter((r) => r !== role) : [...roles, role];
+}
+
+const ROLE_OPTIONS = [
+  ["super_admin", "مدیر کل"],
+  ["content_manager", "مدیر محتوا"],
+  ["order_manager", "مدیر سفارش‌ها"],
+  ["inventory_manager", "مدیر انبار"],
+  ["accountant", "حسابدار"],
+];
+
+export function UsersPage({ items, token, onRefresh }) {
+  const [record, setRecord] = useState(null);
+  const [error, setError] = useState("");
+
+  const save = async (form, id) => {
+    setError("");
+    const payload = { ...form };
+    if (!payload.password) delete payload.password;
+    if (!payload.role) delete payload.role;
+    try {
+      await cmsRequest(token, `cms/users/${id ? `${id}/` : ""}`, {
+        method: id ? "PATCH" : "POST",
+        body: JSON.stringify(payload),
+      });
+      setRecord(null);
+      await onRefresh();
+    } catch (reason) {
+      setError(reason.message);
+    }
+  };
+
+  const deactivate = async (user) => {
+    if (!window.confirm(`غیرفعال کردن «${user.username}»؟`)) return;
+    try {
+      await cmsRequest(token, `cms/users/${user.id}/`, {
+        method: "PATCH",
+        body: JSON.stringify({ is_active: false }),
+      });
+      await onRefresh();
+    } catch (reason) {
+      setError(reason.message);
+    }
+  };
+
+  const reactivate = async (user) => {
+    try {
+      await cmsRequest(token, `cms/users/${user.id}/`, {
+        method: "PATCH",
+        body: JSON.stringify({ is_active: true }),
+      });
+      await onRefresh();
+    } catch (reason) {
+      setError(reason.message);
+    }
+  };
+
+  return (
+    <div className="cms-content">
+      <header className="cms-page-heading">
+        <div>
+          <h2>کاربران پنل</h2>
+          <p>کاربران CMS با نقش‌های مشخص. حذف ممکن نیست؛ فقط غیرفعال‌سازی.</p>
+        </div>
+        <div className="cms-page-actions">
+          <button
+            className="cms-primary"
+            onClick={() => setRecord({ id: null, username: "", email: "", first_name: "", last_name: "", password: "", roles: ["content_manager"], is_active: true })}
+          >
+            <Icon name="add" /> افزودن کاربر
+          </button>
+        </div>
+      </header>
+      {error && <p className="cms-inline-error">{error}</p>}
+      <div className="cms-table-wrap">
+        <table className="cms-table">
+          <thead>
+            <tr><th>نام کاربری</th><th>ایمیل</th><th>نقش</th><th>وضعیت</th><th>عملیات</th></tr>
+          </thead>
+          <tbody>
+            {items.map((u) => (
+              <tr key={u.id}>
+                <td>{u.username}</td>
+                <td>{u.email || "—"}</td>
+                <td>{(u.roles_display || []).join("، ") || "—"}</td>
+                <td>{u.is_active ? "فعال" : "غیرفعال"}</td>
+                <td>
+                  <button onClick={() => setRecord({ ...u, password: "", roles: u.role_names || [] })} title="ویرایش"><Icon name="edit" /></button>
+                  {u.is_active ? (
+                    <button onClick={() => deactivate(u)} title="غیرفعال‌سازی"><Icon name="delete" /></button>
+                  ) : (
+                    <button onClick={() => reactivate(u)} title="فعال‌سازی"><Icon name="check" /></button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {record && (
+        <UserEditModal
+          record={record}
+          onClose={() => setRecord(null)}
+          onSave={save}
+        />
+      )}
+    </div>
+  );
+}
+function UserEditModal({ record, onClose, onSave }) {
+  const [values, setValues] = useState({ ...record, roles: record.roles || [] });
+  const set = (k, v) => setValues((old) => ({ ...old, [k]: v }));
+  const toggle = (role) => set("roles", toggleRole(values.roles, role));
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!values.roles?.length) {
+      alert("حداقل یک نقش انتخاب کن.");
+      return;
+    }
+    await onSave(values, record.id);
+  };
+  return (
+    <div className="cms-modal-shade" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <form className="cms-modal" onSubmit={submit}>
+        <header><h2>{record.id ? "ویرایش کاربر" : "افزودن کاربر"}</h2><button type="button" onClick={onClose}><Icon name="close" /></button></header>
+        <section className="cms-modal-fields">
+          <label className="cms-field"><span>نام کاربری</span>
+            <input required disabled={Boolean(record.id)} value={values.username || ""} onChange={(e) => set("username", e.target.value)} />
+          </label>
+          <label className="cms-field"><span>ایمیل</span>
+            <input type="email" value={values.email || ""} onChange={(e) => set("email", e.target.value)} />
+          </label>
+          <label className="cms-field"><span>نام</span>
+            <input value={values.first_name || ""} onChange={(e) => set("first_name", e.target.value)} />
+          </label>
+          <label className="cms-field"><span>نام خانوادگی</span>
+            <input value={values.last_name || ""} onChange={(e) => set("last_name", e.target.value)} />
+          </label>
+          <label className="cms-field"><span>رمز عبور {record.id && "(خالی = بدون تغییر)"}</span>
+            <input type="password" required={!record.id} value={values.password || ""} onChange={(e) => set("password", e.target.value)} />
+          </label>
+          <label className="cms-check"><input type="checkbox" checked={Boolean(values.is_active)} onChange={(e) => set("is_active", e.target.checked)} />فعال</label>
+
+          <div className="cms-field wide">
+            <span>نقش‌ها (چند تا می‌توانی انتخاب کنی)</span>
+            <div className="cms-role-grid">
+              {ROLE_OPTIONS.map(([key, label]) => (
+                <label key={key} className={`cms-role-chip ${values.roles?.includes(key) ? "selected" : ""}`}>
+                  <input
+                    type="checkbox"
+                    checked={values.roles?.includes(key) || false}
+                    onChange={() => toggle(key)}
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
+          </div>
+        </section>
+        <footer><button type="button" onClick={onClose}>انصراف</button><button className="cms-primary">ذخیره</button></footer>
+      </form>
+    </div>
+  );
+}
+
+export function CustomersPage({ items, token, onRefresh }) {
+  const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
+
+  const filtered = items.filter((c) => {
+    const q = query.toLowerCase();
+    return !q || `${c.email || ""} ${c.username || ""} ${c.first_name || ""} ${c.last_name || ""}`.toLowerCase().includes(q);
+  });
+
+  const toggle = async (c, nextActive) => {
+    if (!nextActive && !window.confirm(`غیرفعال کردن «${c.email || c.username}»؟`)) return;
+    setError("");
+    try {
+      await cmsRequest(token, `cms/customers/${c.id}/`, {
+        method: "PATCH",
+        body: JSON.stringify({ is_active: nextActive }),
+      });
+      await onRefresh();
+    } catch (reason) {
+      setError(reason.message);
+    }
+  };
+
+  return (
+    <div className="cms-content">
+      <header className="cms-page-heading">
+        <div>
+          <h2>مشتریان</h2>
+          <p>{items.length.toLocaleString("fa-IR")} مشتری ثبت‌شده. مشتریان از سایت ثبت‌نام می‌کنند.</p>
+        </div>
+        <div className="cms-page-actions">
+          <input className="cms-search-input" placeholder="جستجو…" value={query} onChange={(e) => setQuery(e.target.value)} />
+        </div>
+      </header>
+      {error && <p className="cms-inline-error">{error}</p>}
+      {!filtered.length && <p className="cms-empty">مشتری‌ای یافت نشد.</p>}
+      {filtered.length > 0 && (
+        <div className="cms-table-wrap">
+          <table className="cms-table">
+            <thead>
+              <tr><th>ایمیل</th><th>نام</th><th>تاریخ عضویت</th><th>وضعیت</th><th>عملیات</th></tr>
+            </thead>
+            <tbody>
+              {filtered.map((c) => (
+                <tr key={c.id}>
+                  <td dir="ltr">{c.email || c.username}</td>
+                  <td>{[c.first_name, c.last_name].filter(Boolean).join(" ") || "—"}</td>
+                  <td>{c.date_joined ? new Date(c.date_joined).toLocaleDateString("fa-IR") : "—"}</td>
+                  <td>{c.is_active ? "فعال" : "غیرفعال"}</td>
+                  <td>
+                    {c.is_active ? (
+                      <button onClick={() => toggle(c, false)} title="غیرفعال‌سازی"><Icon name="delete" /></button>
+                    ) : (
+                      <button onClick={() => toggle(c, true)} title="فعال‌سازی"><Icon name="check" /></button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}

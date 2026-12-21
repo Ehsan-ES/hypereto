@@ -9,9 +9,13 @@ from apps.commerce.views import OrderViewSet
 from apps.content.views import BlogPostViewSet, ContentBlockViewSet, cms_media, cms_media_delete, cms_media_bulk_delete
 from apps.core.views import cms_summary, health
 from apps.fulfillment.views import DeliverySlotViewSet, ShipmentViewSet
-from apps.identity.views import cms_login, request_otp, verify_otp
 from apps.inventory.views import StockLevelViewSet, StockMovementViewSet
 from rest_framework_simplejwt.views import TokenRefreshView
+from apps.identity.views import (
+    cms_login, request_otp, verify_otp,
+    customer_register, customer_login, me,
+    CmsUserViewSet, CustomerViewSet,
+)
 
 router = DefaultRouter()
 router.register("categories", CategoryViewSet)
@@ -25,6 +29,8 @@ router.register("shipments", ShipmentViewSet)
 router.register("delivery-slots", DeliverySlotViewSet)
 router.register("accounts", AccountViewSet)
 router.register("journal-entries", JournalEntryViewSet)
+router.register("cms/users", CmsUserViewSet, basename="cms-user")
+router.register("cms/customers", CustomerViewSet, basename="cms-customer")
 
 urlpatterns = [
     path("admin/", admin.site.urls),
@@ -39,6 +45,9 @@ urlpatterns = [
     path("api/v1/auth/otp/verify/", verify_otp, name="verify-otp"),
     path("api/v1/auth/token/refresh/", TokenRefreshView.as_view(), name="token-refresh"),
     path("api/v1/", include(router.urls)),
+    path("api/v1/auth/register/", customer_register, name="customer-register"),
+    path("api/v1/auth/login/", customer_login, name="customer-login"),
+    path("api/v1/auth/me/", me, name="auth-me"),
 ]
 
 if settings.DEBUG:

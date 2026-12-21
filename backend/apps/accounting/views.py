@@ -9,6 +9,7 @@ from rest_framework.exceptions import ValidationError
 from apps.commerce.models import Order
 from .models import Account, JournalEntry
 from .serializers import AccountSerializer, JournalEntrySerializer
+from apps.core.permissions import has_any_role
 
 
 class AccountViewSet(viewsets.ModelViewSet):
@@ -17,6 +18,7 @@ class AccountViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAdminUser]
     filterset_fields = ["kind", "is_active"]
     search_fields = ["code", "name"]
+    required_roles = ["accounting_manager", "super_admin"]
 
 
 class JournalEntryViewSet(viewsets.ModelViewSet):
@@ -25,6 +27,7 @@ class JournalEntryViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAdminUser]
     filterset_fields = ["is_posted"]
     search_fields = ["reference", "description"]
+    required_roles = ["accounting_manager", "super_admin"]
 
     def get_queryset(self):
         return super().get_queryset()
@@ -41,11 +44,10 @@ class JournalEntryViewSet(viewsets.ModelViewSet):
 
 
 @api_view(["GET"])
-@permission_classes([IsAdminUser])
+@permission_classes(has_any_role("accounting_manager", "super_admin"))
 def financial_report(request):
     from django.db.models import F
     from apps.commerce.models import OrderItem
-
     start = request.query_params.get("start_date")
     end = request.query_params.get("end_date")
     try:

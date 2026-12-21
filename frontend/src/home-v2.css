@@ -35,13 +35,23 @@
   text-decoration: none;
 }
 .deal-rail-v2__see-all:hover { opacity: .9; }
-.deal-rail-v2__track {
-  display: flex; gap: 12px; overflow-x: auto;
-  padding: 6px 2px; scroll-snap-type: x proximity;
+.deal-rail-v2__viewport {
+  overflow: hidden;
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+  position: relative;
 }
-.deal-rail-v2__track::-webkit-scrollbar { height: 6px; }
-.deal-rail-v2__track::-webkit-scrollbar-thumb { background: #ddd; border-radius: 3px; }
-.deal-rail-v2__item { flex: 0 0 190px; scroll-snap-align: start; }
+.deal-rail-v2__viewport:active { cursor: grabbing; }
+.deal-rail-v2__track {
+  display: flex;
+  gap: 12px;
+  width: max-content;
+  padding: 6px 2px;
+  direction: ltr;
+  will-change: transform;
+}
+.deal-rail-v2__item { flex: 0 0 190px; }
 
 /* ===== Category tiles row (خرید از دسته‌بندی) — flex wrap ===== */
 .category-tiles-row { margin: 28px 0; }

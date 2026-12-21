@@ -31,6 +31,8 @@ class CategoryViewSet(viewsets.ModelViewSet):
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ["name"]
     ordering_fields = ["name", "sort_order"]
+    required_roles = ["content_manager", "super_admin"]    
+
 
     def get_queryset(self):
         queryset = super().get_queryset()
@@ -53,6 +55,7 @@ class ProductViewSet(viewsets.ModelViewSet):
     ordering_fields = ["price", "created_at", "name"]
     filterset_fields = ["category", "is_featured", "brand"]
     pagination_class = ProductCursorPagination
+    required_roles = ["content_manager", "super_admin"]
 
     @property
     def paginator(self):

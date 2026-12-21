@@ -511,11 +511,51 @@ function HeroCarousel({ slides, seconds, onSlideClick }) {
   );
 }
 
-/* ────── Deal / Sale rail ────── */
 function DealRailV2({
   items, variant, title, seconds, id, changeCart, cart, onViewProduct, onQuickView, onSeeAll,
 }) {
+  const innerRef = useRef(null);
+  const [paused, setPaused] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const xRef = useRef(0);
+  const dragRef = useRef({ startX: 0, x0: 0 });
+  const lastTimeRef = useRef(0);
+
+  useEffect(() => {
+    if (!items.length) return undefined;
+    let rafId;
+    const tick = (now) => {
+      if (!lastTimeRef.current) lastTimeRef.current = now;
+      const dt = Math.min(50, now - lastTimeRef.current);
+      lastTimeRef.current = now;
+      const shouldPause = paused || dragging;
+      if (!shouldPause) xRef.current -= (dt / 1000) * 40;
+      const inner = innerRef.current;
+      if (inner) {
+        const half = inner.scrollWidth / 2;
+        if (half > 0 && xRef.current <= -half) xRef.current += half;
+        if (xRef.current > 0) xRef.current -= half;
+        inner.style.transform = `translateX(${xRef.current}px)`;
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [paused, dragging, items.length]);
+
+  const onPointerDown = (e) => {
+    if (e.target.closest("button, a")) return;
+    dragRef.current = { startX: e.clientX, x0: xRef.current };
+    setDragging(true);
+  };
+  const onPointerMove = (e) => {
+    if (!dragging) return;
+    xRef.current = dragRef.current.x0 + (e.clientX - dragRef.current.startX);
+  };
+  const onPointerUp = () => setDragging(false);
+
   if (!items.length) return null;
+
   return (
     <section className={`deal-rail-v2 deal-rail-v2--${variant}`} aria-label={title} id={id}>
       <div className="deal-rail-v2__header">
@@ -534,18 +574,28 @@ function DealRailV2({
           <MaterialIcon name="arrow_back" size={14} />
         </button>
       </div>
-      <div className="deal-rail-v2__track">
-        {items.map((product) => (
-          <div className="deal-rail-v2__item" key={product.id}>
-            <ProductCard
-              product={product}
-              changeCart={changeCart}
-              cart={cart}
-              onViewProduct={onViewProduct}
-              onQuickView={onQuickView}
-            />
-          </div>
-        ))}
+      <div
+        className="deal-rail-v2__viewport"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        onMouseEnter={() => setPaused(true)}
+        onMouseLeave={() => setPaused(false)}
+      >
+        <div className="deal-rail-v2__track" ref={innerRef}>
+          {[...items, ...items].map((product, i) => (
+            <div className="deal-rail-v2__item" key={`${product.id}-${i}`}>
+              <ProductCard
+                product={product}
+                changeCart={changeCart}
+                cart={cart}
+                onViewProduct={onViewProduct}
+                onQuickView={onQuickView}
+              />
+            </div>
+          ))}
+        </div>
       </div>
     </section>
   );

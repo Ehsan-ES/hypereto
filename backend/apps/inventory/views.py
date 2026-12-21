@@ -13,6 +13,7 @@ class StockLevelViewSet(viewsets.ModelViewSet):
     serializer_class = StockLevelSerializer
     permission_classes = [IsAdminUser]
     filterset_fields = ["location_code", "product"]
+    required_roles = ["inventory_manager", "super_admin"]
 
     @action(detail=False, methods=["post"], url_path="adjust")
     def adjust(self, request):
@@ -54,3 +55,4 @@ class StockMovementViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = StockMovementSerializer
     permission_classes = [IsAdminUser]
     filterset_fields = ["kind", "product"]
+    required_roles = ["inventory_manager", "super_admin"]
