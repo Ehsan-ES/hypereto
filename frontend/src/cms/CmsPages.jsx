@@ -44,7 +44,7 @@ export const CategoriesPage = (props) => (
 );
 export const ArticlesPage = (props) => <Resource kind="articles" {...props} />;
 
-function Resource({ kind, items, categories, token, onSave, onDelete }) {
+function Resource({ kind, items, categories, token, onSave, onDelete, onRefresh }) {
   const safeCategories = Array.isArray(categories) ? categories : [];
   const schema = schemas[kind];
   const [query, setQuery] = useState("");
@@ -128,7 +128,7 @@ const submit = async (form, id) => {
     setError(reason.message);
   }
 };
-  return <div className="cms-content"><header className="cms-page-heading"><div><h2>{schema.title}</h2><p>{items.length} مورد ثبت شده؛ وضعیت انتشار و فعال‌بودن را هم کنترل کن.</p></div><div className="cms-page-actions"><input className="cms-search-input" placeholder="جستجو…" value={query} onChange={(event) => setQuery(event.target.value)} /><button className="cms-primary" onClick={create}><Icon name="add" />افزودن</button></div></header>{error && <p className="cms-inline-error">{error}</p>}
+    return <div className="cms-content"><header className="cms-page-heading"><div><h2>{schema.title}</h2><p>{items.length} مورد ثبت شده؛ وضعیت انتشار و فعال‌بودن را هم کنترل کن.</p></div><div className="cms-page-actions"><input className="cms-search-input" placeholder="جستجو…" value={query} onChange={(event) => setQuery(event.target.value)} />{kind === "products" && <ImportProductsButton token={token} onRefresh={onRefresh} />}<button className="cms-primary" onClick={create}><Icon name="add" />افزودن</button></div></header>{error && <p className="cms-inline-error">{error}</p>}
     <div className="cms-table-wrap"><table className="cms-table"><thead><tr>{kind === "products" ? <><th>نام</th><th>شناسه</th><th>دسته</th><th>قیمت</th><th>وضعیت</th></> : <><th>عنوان</th><th>دسته</th><th>انتشار</th></>}<th>عملیات</th></tr></thead><tbody>
     {filtered.map((item) => (
       <tr key={item.id}>
@@ -1063,5 +1063,129 @@ export function CustomersPage({ items, token, onRefresh }) {
         </div>
       )}
     </div>
+  );
+}
+
+function ImportProductsButton({ token, onRefresh }) {
+  const [open, setOpen] = useState(false);
+  const [file, setFile] = useState(null);
+  const [uploading, setUploading] = useState(false);
+  const [report, setReport] = useState(null);
+  const [error, setError] = useState("");
+
+  const close = () => { setOpen(false); setFile(null); setReport(null); setError(""); };
+  const refresh = onRefresh || (() => window.location.reload());
+
+  const downloadTemplate = async () => {
+    setError("");
+    try {
+      const response = await fetch(`${API_BASE_URL}/products/import-template/`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) throw new Error("دانلود قالب ناموفق بود.");
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "products-template.xlsx";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (reason) {
+      setError(reason.message);
+    }
+  };
+
+  const upload = async () => {
+    if (!file) return;
+    setError("");
+    setUploading(true);
+    setReport(null);
+    const form = new FormData();
+    form.append("file", file);
+    try {
+      const response = await fetch(`${API_BASE_URL}/products/import/`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: form,
+      });
+      const body = await response.json();
+      if (!response.ok) {
+        const detail = body.detail || Object.values(body).flat().join(" ") || "بارگذاری ناموفق بود.";
+        throw new Error(detail);
+      }
+      setReport(body);
+      setFile(null);
+      await refresh();
+    } catch (reason) {
+      setError(reason.message);
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  return (
+    <>
+      <button className="cms-outline" onClick={() => setOpen(true)} type="button">
+        <Icon name="upload" /> بارگذاری از Excel
+      </button>
+      {open && (
+        <div className="cms-modal-shade" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
+          <div className="cms-modal">
+            <header>
+              <h2>بارگذاری محصولات از Excel</h2>
+              <button type="button" onClick={close}><Icon name="close" /></button>
+            </header>
+            <section className="cms-modal-fields">
+              <p className="cms-import-hint">
+                فایل ZIP شامل <code>products.xlsx</code> و پوشهٔ <code>images/</code> (اختیاری) را آپلود کن.
+              </p>
+              <button type="button" className="cms-outline" onClick={downloadTemplate}>
+                <Icon name="download" /> دانلود قالب Excel
+              </button>
+              <label className="cms-field">
+                <span>فایل ZIP</span>
+                <input type="file" accept=".zip" onChange={(e) => setFile(e.target.files?.[0] || null)} />
+              </label>
+              {error && <p className="cms-inline-error">{error}</p>}
+              {report && (
+                <div className="cms-import-report">
+                  <p><b>ساخته‌شده:</b> {(report.created?.length || 0).toLocaleString("fa-IR")}</p>
+                  <p><b>ناموفق:</b> {(report.failed?.length || 0).toLocaleString("fa-IR")}</p>
+                  <p><b>نادیده‌گرفته‌شده:</b> {(report.skipped || 0).toLocaleString("fa-IR")}</p>
+                  {report.created?.some((c) => c.warnings?.length) && (
+                    <details>
+                      <summary>هشدارها</summary>
+                      <ul>
+                        {report.created.filter((c) => c.warnings?.length).map((c, i) => (
+                          <li key={i}>ردیف {c.row}: {(c.warnings || []).join("، ")}</li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
+                  {report.failed?.length > 0 && (
+                    <details>
+                      <summary>جزئیات خطاها</summary>
+                      <ul>
+                        {report.failed.map((f, i) => (
+                          <li key={i}>ردیف {f.row}: {(f.errors || []).join("، ")}</li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
+                </div>
+              )}
+            </section>
+            <footer>
+              <button type="button" onClick={close}>بستن</button>
+              <button type="button" className="cms-primary" disabled={!file || uploading} onClick={upload}>
+                {uploading ? "در حال بارگذاری…" : "بارگذاری"}
+              </button>
+            </footer>
+          </div>
+        </div>
+      )}
+    </>
   );
 }

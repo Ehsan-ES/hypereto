@@ -192,3 +192,191 @@ class ProductBrandFilterTests(TestCase):
         self.assertEqual(response.status_code, 200)
         names = [item["name"] for item in response.data["results"]]
         self.assertIn("شیر پاک", names)
+
+class ProductImportTests(TestCase):
+    """تست‌های import محصول از ZIP."""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.staff = get_user_model().objects.create_user(
+            username="importer", password="x", is_staff=True,
+        )
+        self.client.force_authenticate(self.staff)
+
+    def _make_zip(self, rows, images=None):
+        import io, zipfile
+        from openpyxl import Workbook
+        images = images or {}
+        wb = Workbook()
+        ws = wb.active
+        if rows:
+            headers = list(rows[0].keys())
+            ws.append(headers)
+            for row in rows:
+                ws.append([row.get(h, "") for h in headers])
+        else:
+            ws.append(["name", "category", "price"])
+        xlsx_buf = io.BytesIO()
+        wb.save(xlsx_buf)
+        zip_buf = io.BytesIO()
+        with zipfile.ZipFile(zip_buf, "w") as zf:
+            zf.writestr("products.xlsx", xlsx_buf.getvalue())
+            for name, data in images.items():
+                zf.writestr(name, data)
+        return zip_buf.getvalue()
+
+    def _upload(self, zip_bytes):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        f = SimpleUploadedFile("products.zip", zip_bytes, content_type="application/zip")
+        return self.client.post("/api/v1/products/import/", {"file": f}, format="multipart")
+
+    def test_import_creates_with_auto_sku(self):
+        zip_bytes = self._make_zip([
+            {"name": "محصول ۱", "category": "لبنیات", "price": 1000},
+            {"name": "محصول ۲", "category": "لبنیات", "price": 2000},
+        ])
+        response = self._upload(zip_bytes)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(len(response.data["created"]), 2)
+        self.assertEqual(
+            [p["sku"] for p in response.data["created"]],
+            ["HTO-100000", "HTO-100001"],
+        )
+
+    def test_import_uses_sku_from_excel(self):
+        zip_bytes = self._make_zip([
+            {"sku": "CUSTOM-1", "name": "محصول", "category": "لبنیات", "price": 1000},
+        ])
+        response = self._upload(zip_bytes)
+        self.assertEqual(len(response.data["created"]), 1)
+        self.assertEqual(response.data["created"][0]["sku"], "CUSTOM-1")
+
+    def test_import_skips_empty_rows(self):
+        zip_bytes = self._make_zip([
+            {"name": "محصول ۱", "category": "لبنیات", "price": 1000},
+            {"name": "", "category": "", "price": ""},
+            {"name": "محصول ۲", "category": "لبنیات", "price": 2000},
+        ])
+        response = self._upload(zip_bytes)
+        self.assertEqual(len(response.data["created"]), 2)
+        self.assertEqual(response.data["skipped"], 1)
+
+    def test_import_partial_failure(self):
+        zip_bytes = self._make_zip([
+            {"name": "خوب", "category": "لبنیات", "price": 1000},
+            {"name": "بد", "category": "لبنیات", "price": ""},
+        ])
+        response = self._upload(zip_bytes)
+        self.assertEqual(len(response.data["created"]), 1)
+        self.assertEqual(len(response.data["failed"]), 1)
+        self.assertEqual(response.data["failed"][0]["row"], 3)
+
+    def test_import_auto_creates_category(self):
+        zip_bytes = self._make_zip([
+            {"name": "محصول", "category": "دستهٔ تازه", "price": 1000},
+        ])
+        response = self._upload(zip_bytes)
+        self.assertEqual(len(response.data["created"]), 1)
+        self.assertTrue(Category.objects.filter(name="دستهٔ تازه").exists())
+
+    def test_import_with_image(self):
+        png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 20
+        zip_bytes = self._make_zip(
+            [{"name": "محصول", "category": "لبنیات", "price": 1000, "image_filename": "pic.png"}],
+            images={"images/pic.png": png},
+        )
+        response = self._upload(zip_bytes)
+        self.assertEqual(len(response.data["created"]), 1)
+        product = Product.objects.get(name="محصول")
+        self.assertTrue(product.image_url)
+        self.assertIn("uploads/", product.image_url)
+
+    def test_import_discount_percent(self):
+        zip_bytes = self._make_zip([
+            {"name": "محصول", "category": "لبنیات", "price": 1000,
+             "discount_mode": "percent", "discount_percent": 20},
+        ])
+        self._upload(zip_bytes)
+        product = Product.objects.get(name="محصول")
+        self.assertEqual(product.price, 800)
+        self.assertEqual(product.compare_at_price, 1000)
+
+    def test_import_discount_manual(self):
+        zip_bytes = self._make_zip([
+            {"name": "محصول", "category": "لبنیات", "price": 1000,
+             "discount_mode": "manual", "sale_price": 700},
+        ])
+        self._upload(zip_bytes)
+        product = Product.objects.get(name="محصول")
+        self.assertEqual(product.price, 700)
+        self.assertEqual(product.compare_at_price, 1000)
+
+    def test_import_jalali_date(self):
+        zip_bytes = self._make_zip([
+            {"name": "محصول", "category": "لبنیات", "price": 1000,
+             "discount_mode": "percent", "discount_percent": 10,
+             "discount_starts_at": "1403/09/30"},
+        ])
+        self._upload(zip_bytes)
+        product = Product.objects.get(name="محصول")
+        self.assertIsNotNone(product.discount_starts_at)
+
+    def test_import_iso_date(self):
+        zip_bytes = self._make_zip([
+            {"name": "محصول", "category": "لبنیات", "price": 1000,
+             "discount_mode": "percent", "discount_percent": 10,
+             "discount_starts_at": "2026-12-20T10:00:00Z"},
+        ])
+        self._upload(zip_bytes)
+        product = Product.objects.get(name="محصول")
+        self.assertIsNotNone(product.discount_starts_at)
+
+    def test_import_sets_stock(self):
+        zip_bytes = self._make_zip([
+            {"name": "محصول", "category": "لبنیات", "price": 1000, "stock_quantity": 15},
+        ])
+        self._upload(zip_bytes)
+        from apps.inventory.models import StockLevel, StockMovement
+        product = Product.objects.get(name="محصول")
+        level = StockLevel.objects.get(product=product, location_code="main")
+        self.assertEqual(level.on_hand, 15)
+        self.assertTrue(
+            StockMovement.objects.filter(product=product, quantity_delta=15).exists()
+        )
+
+    def test_import_requires_staff(self):
+        regular = get_user_model().objects.create_user(username="regular", password="x")
+        self.client.force_authenticate(regular)
+        response = self._upload(self._make_zip([{"name": "x", "category": "y", "price": 1}]))
+        self.assertEqual(response.status_code, 403)
+
+    def test_import_duplicate_sku_fails(self):
+        cat = Category.objects.create(name="لبنیات")
+        Product.objects.create(category=cat, name="قبلی", sku="HTO-100000",
+                              price=1000, slug="old")
+        zip_bytes = self._make_zip([
+            {"sku": "HTO-100000", "name": "جدید", "category": "لبنیات", "price": 1000},
+        ])
+        response = self._upload(zip_bytes)
+        self.assertEqual(len(response.data["failed"]), 1)
+        self.assertIn("تکراری", " ".join(response.data["failed"][0]["errors"]))
+
+    def test_template_download(self):
+        response = self.client.get("/api/v1/products/import-template/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("spreadsheetml", response["Content-Type"])
+        from openpyxl import load_workbook
+        import io
+        wb = load_workbook(io.BytesIO(response.content))
+        ws = wb["products"]
+        self.assertEqual(ws["A1"].value, "sku")
+        self.assertEqual(ws["A2"].value, "HTO-100000")
+
+    def test_template_starts_from_max(self):
+        cat = Category.objects.create(name="لبنیات")
+        Product.objects.create(category=cat, name="a", sku="HTO-100005", price=1, slug="a")
+        response = self.client.get("/api/v1/products/import-template/")
+        from openpyxl import load_workbook
+        import io
+        wb = load_workbook(io.BytesIO(response.content))
+        self.assertEqual(wb["products"]["A2"].value, "HTO-100006")

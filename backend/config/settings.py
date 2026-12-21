@@ -159,6 +159,8 @@ REST_FRAMEWORK = {
         "otp_verify": "5/min",
         "customer_login": "10/min",
         "customer_register": "3/min",
+        "product_import": "5/min",
+
     },
 }
 

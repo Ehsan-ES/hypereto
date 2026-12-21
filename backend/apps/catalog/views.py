@@ -1,7 +1,10 @@
-from itertools import product
+import io
+from itertools import product  # (فعلی)
 
 from django.db import transaction
-from rest_framework import filters, viewsets
+from django.http import HttpResponse
+from rest_framework import filters, status, viewsets
+from rest_framework.decorators import action
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.exceptions import ValidationError
 from rest_framework.pagination import CursorPagination, PageNumberPagination
@@ -9,6 +12,8 @@ from rest_framework.response import Response
 from apps.inventory.models import StockLevel, StockMovement
 from .models import Category, Product
 from .serializers import CategorySerializer, ProductSerializer
+from .services import import_products_from_zip, build_import_template
+from .throttles import ProductImportThrottle
 
 
 class ProductCursorPagination(CursorPagination):
@@ -101,3 +106,32 @@ class ProductViewSet(viewsets.ModelViewSet):
         quantity = getattr(self.request, "data", {}).get("stock_quantity")
         product = serializer.save()
         self.update_stock_quantity(product, quantity)
+
+    @action(detail=False,methods=["post"],url_path="import",throttle_classes=[ProductImportThrottle],)
+    def import_products(self, request):
+        upload = request.FILES.get("file")
+        if not upload:
+            return Response(
+                {"detail": "فایل ZIP ارسال نشده است."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            report = import_products_from_zip(upload, request)
+        except ValidationError as e:
+            detail = e.detail if hasattr(e, "detail") else str(e)
+            if isinstance(detail, dict):
+                return Response(detail, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"detail": str(detail)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(report)
+
+    @action(detail=False, methods=["get"], url_path="import-template")
+    def import_template(self, request):
+        wb = build_import_template()
+        buf = io.BytesIO()
+        wb.save(buf)
+        response = HttpResponse(
+            buf.getvalue(),
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        response["Content-Disposition"] = 'attachment; filename="products-template.xlsx"'
+        return response
