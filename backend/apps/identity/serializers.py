@@ -108,7 +108,15 @@ class CmsUserSerializer(serializers.ModelSerializer):
 
 
 class CustomerSerializer(serializers.ModelSerializer):
+    phone_number = serializers.SerializerMethodField(read_only=True)
+
     class Meta:
         model = User
-        fields = ["id", "username", "email", "first_name", "last_name", "is_active", "date_joined"]
+        fields = ["id", "username", "email", "first_name", "last_name", "is_active", "date_joined", "phone_number"]
         read_only_fields = ["id", "username", "email", "first_name", "last_name", "date_joined"]
+
+    def get_phone_number(self, obj):
+        try:
+            return obj.profile.phone_number
+        except Exception:
+            return ""

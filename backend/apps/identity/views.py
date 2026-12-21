@@ -23,7 +23,7 @@ from apps.core.permissions import IsSuperAdmin, IsOrderManagerOrSuper
 from apps.core.roles import ALL_ROLES, ROLE_LABELS, ROLE_SUPER_ADMIN
 from .serializers import CmsUserSerializer, CustomerSerializer
 from rest_framework.throttling import AnonRateThrottle
-
+from .models import CustomerProfile
 
 User = get_user_model()
 
@@ -121,20 +121,27 @@ class CustomerRegisterThrottle(AnonRateThrottle):
 def customer_register(request):
     email = (request.data.get("email") or "").strip().lower()
     password = request.data.get("password") or ""
+    phone_number = (request.data.get("phone_number") or "").strip()
+    first_name = (request.data.get("first_name") or "").strip()
+    last_name = (request.data.get("last_name") or "").strip()
+
     if "@" not in email:
         return Response({"detail": "ایمیل معتبر وارد کنید."}, status=400)
     if len(password) < 6:
         return Response({"detail": "رمز عبور حداقل ۶ کاراکتر باشد."}, status=400)
     if User.objects.filter(username=email).exists():
         return Response({"detail": "این ایمیل قبلاً ثبت شده است."}, status=400)
-    User.objects.create_user(
+
+    user = User.objects.create_user(
         username=email,
         email=email,
         password=password,
         is_staff=False,
-        first_name=(request.data.get("first_name") or "").strip(),
-        last_name=(request.data.get("last_name") or "").strip(),
+        first_name=first_name,
+        last_name=last_name,
     )
+    if phone_number:
+        CustomerProfile.objects.create(user=user, phone_number=phone_number)
     return Response({"detail": "ثبت‌نام با موفقیت انجام شد."}, status=201)
 
 
@@ -150,6 +157,7 @@ def customer_login(request):
     if not user.is_active:
         return Response({"detail": "حساب شما غیرفعال شده است."}, status=403)
     refresh = RefreshToken.for_user(user)
+    phone = user.profile.phone_number if hasattr(user, "profile") else ""
     return Response({
         "access": str(refresh.access_token),
         "refresh": str(refresh),
@@ -159,8 +167,10 @@ def customer_login(request):
             "username": user.username,
             "first_name": user.first_name,
             "last_name": user.last_name,
+            "phone_number": phone,
         },
     })
+
 
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
@@ -171,16 +181,17 @@ def me(request):
         roles = [ROLE_SUPER_ADMIN]
     elif user.is_staff:
         roles = list(user.groups.filter(name__in=ALL_ROLES).values_list("name", flat=True))
+    phone = user.profile.phone_number if hasattr(user, "profile") else ""
     return Response({
         "id": user.id,
         "username": user.username,
         "email": user.email,
         "first_name": user.first_name,
         "last_name": user.last_name,
+        "phone_number": phone,
         "is_staff": user.is_staff,
         "is_superuser": user.is_superuser,
         "roles": roles,
         "roles_display": [ROLE_LABELS.get(r, r) for r in roles] if roles else ([] if user.is_staff else ["مشتری"]),
     })
-
 # User = get_user_model()
