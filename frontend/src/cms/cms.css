@@ -180,3 +180,8 @@
   border-color: var(--line, #e5e5e5);
   background: #fafafa;
 }
+
+/* ردیف انتخاب‌شده در جدول CMS */
+.cms-row-selected {
+  background: #fff5f5;
+}

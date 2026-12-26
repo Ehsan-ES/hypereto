@@ -51,6 +51,9 @@ function Resource({ kind, items, categories, token, onSave, onDelete, onRefresh 
   const [query, setQuery] = useState("");
   const [record, setRecord] = useState(null);
   const [error, setError] = useState("");
+  const [selected, setSelected] = useState(() => new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const supportsBulk = kind === "products" || kind === "categories";
 
   const sortedItems = kind === "categories"
     ? [...items].sort((a, b) => {
@@ -64,6 +67,45 @@ function Resource({ kind, items, categories, token, onSave, onDelete, onRefresh 
   const filtered = sortedItems.filter((item) =>
     `${item.name || item.title} ${item.sku || ""}`.toLowerCase().includes(query.toLowerCase())
   );
+
+  const toggleSelect = (id) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const allVisibleSelected = filtered.length > 0 && filtered.every((item) => selected.has(item.id));
+
+  const toggleSelectAll = () => {
+    if (allVisibleSelected) {
+      setSelected(new Set());
+    } else {
+      setSelected(new Set(filtered.map((item) => item.id)));
+    }
+  };
+
+  const bulkDeactivate = async () => {
+    if (!selected.size) return;
+    if (!window.confirm(`غیرفعال‌سازی ${selected.size.toLocaleString("fa-IR")} مورد؟`)) return;
+    setBulkBusy(true);
+    setError("");
+    try {
+      await cmsRequest(token, `${schema.api}/bulk-deactivate/`, {
+        method: "POST",
+        body: JSON.stringify({ ids: [...selected] }),
+      });
+      setSelected(new Set());
+      if (onRefresh) await onRefresh();
+      else window.location.reload();
+    } catch (reason) {
+      setError(reason.message);
+    } finally {
+      setBulkBusy(false);
+    }
+  };
 
   const create = () => {
     const values = Object.fromEntries(
@@ -158,6 +200,7 @@ function Resource({ kind, items, categories, token, onSave, onDelete, onRefresh 
           <h2>{schema.title}</h2>
           <p>{items.length} مورد ثبت شده؛ وضعیت انتشار و فعال‌بودن را هم کنترل کن.</p>
         </div>
+
         <div className="cms-page-actions">
           <input
             className="cms-search-input"
@@ -173,6 +216,16 @@ function Resource({ kind, items, categories, token, onSave, onDelete, onRefresh 
               filename={`${schema.api}.xlsx`}
             />
           )}
+          {supportsBulk && selected.size > 0 && (
+            <button
+              type="button"
+              className="cms-outline danger"
+              onClick={bulkDeactivate}
+              disabled={bulkBusy}
+            >
+              <Icon name="visibility_off" /> {bulkBusy ? "در حال اعمال…" : `غیرفعال‌سازی ${selected.size.toLocaleString("fa-IR")} مورد`}
+            </button>
+          )}
           <button className="cms-primary" onClick={create}>
             <Icon name="add" />افزودن
           </button>
@@ -182,8 +235,19 @@ function Resource({ kind, items, categories, token, onSave, onDelete, onRefresh 
       {error && <p className="cms-inline-error">{error}</p>}
       <div className="cms-table-wrap">
         <table className="cms-table">
+         
           <thead>
             <tr>
+              {supportsBulk && (
+                <th style={{ width: "36px" }}>
+                  <input
+                    type="checkbox"
+                    checked={allVisibleSelected}
+                    onChange={toggleSelectAll}
+                    title="انتخاب همه"
+                  />
+                </th>
+              )}
               {kind === "products" ? (
                 <><th>نام</th><th>شناسه</th><th>دسته</th><th>قیمت</th><th>وضعیت</th></>
               ) : kind === "categories" ? (
@@ -194,9 +258,19 @@ function Resource({ kind, items, categories, token, onSave, onDelete, onRefresh 
               <th>عملیات</th>
             </tr>
           </thead>
+
           <tbody>
             {filtered.map((item) => (
-              <tr key={item.id}>
+              <tr key={item.id} className={selected.has(item.id) ? "cms-row-selected" : ""}>
+                {supportsBulk && (
+                  <td>
+                    <input
+                      type="checkbox"
+                      checked={selected.has(item.id)}
+                      onChange={() => toggleSelect(item.id)}
+                    />
+                  </td>
+                )}
                 {kind === "products" ? (
                   <>
                     <td>{item.name}</td>

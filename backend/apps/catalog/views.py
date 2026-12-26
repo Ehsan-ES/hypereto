@@ -15,6 +15,7 @@ from .serializers import CategorySerializer, ProductSerializer
 from .services import import_products_from_zip, build_import_template
 from .throttles import ProductImportThrottle
 from django.db.models import ProtectedError
+from django.utils import timezone
 from apps.core.export import build_workbook, workbook_http_response
 
 
@@ -63,6 +64,28 @@ class CategoryViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=False, methods=["post"], url_path="bulk-deactivate")
+    def bulk_deactivate(self, request):
+        ids = request.data.get("ids")
+        if not isinstance(ids, list) or not ids:
+            return Response(
+                {"detail": "لیست شناسه‌ها ارسال نشده یا نامعتبر است."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        valid_ids = []
+        for raw in ids:
+            try:
+                valid_ids.append(int(raw))
+            except (TypeError, ValueError):
+                continue
+        if not valid_ids:
+            return Response(
+                {"detail": "هیچ شناسهٔ معتبری ارسال نشد."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        updated = Category.objects.filter(id__in=valid_ids).update(is_active=False)
+        return Response({"updated": updated})
 
     @action(detail=False, methods=["get"], url_path="export")
     def export(self, request):
@@ -218,6 +241,31 @@ class ProductViewSet(viewsets.ModelViewSet):
             )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
+    @action(detail=False, methods=["post"], url_path="bulk-deactivate")
+    def bulk_deactivate(self, request):
+        ids = request.data.get("ids")
+        if not isinstance(ids, list) or not ids:
+            return Response(
+                {"detail": "لیست شناسه‌ها ارسال نشده یا نامعتبر است."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        valid_ids = []
+        for raw in ids:
+            try:
+                valid_ids.append(int(raw))
+            except (TypeError, ValueError):
+                continue
+        if not valid_ids:
+            return Response(
+                {"detail": "هیچ شناسهٔ معتبری ارسال نشد."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        updated = Product.objects.filter(id__in=valid_ids).update(
+            is_active=False,
+            updated_at=timezone.now(),
+        )
+        return Response({"updated": updated})
+
     @action(detail=False, methods=["get"], url_path="export")
     def export(self, request):
         queryset = self.filter_queryset(self.get_queryset())
@@ -248,4 +296,4 @@ class ProductViewSet(viewsets.ModelViewSet):
                 p.created_at.strftime("%Y-%m-%d %H:%M") if p.created_at else "",
             ])
         wb = build_workbook("Products", headers, rows)
-        return workbook_http_response(wb, "products.xlsx")
+        return workbook_http_response(wb, "products.xlsx")  

@@ -311,7 +311,7 @@ export default function CmsApp() {
           <ProductsPage items={data.products} categories={data.categories} token={token} onSave={save} onDelete={remove} onRefresh={load} />
         )}
         {!busy && page === "categories" && canSee("categories") && (
-          <CategoriesPage items={data.categories} categories={data.categories} token={token} onSave={save} onDelete={remove} />
+          <CategoriesPage items={data.categories} categories={data.categories} token={token} onSave={save} onDelete={remove} onRefresh={load} />
         )}
         {!busy && page === "articles" && canSee("articles") && (
           <ArticlesPage items={data.articles} token={token} onSave={save} onDelete={remove} />

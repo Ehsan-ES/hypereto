@@ -492,3 +492,50 @@ class ExportExcelTests(TestCase):
         ws = wb["Categories"]
         self.assertEqual(ws["A1"].value, "شناسه")
         self.assertEqual(ws.max_row, 2)  # هدر + ۱ دسته
+
+class BulkDeactivateTests(TestCase):
+    def setUp(self):
+        self.staff = get_user_model().objects.create_user(
+            username="bulk-staff", password="x", is_staff=True, is_superuser=True,
+        )
+        self.client = APIClient()
+        self.client.force_authenticate(self.staff)
+        self.category = Category.objects.create(name="دستهٔ گروهی", slug="bulk-cat")
+
+    def test_bulk_deactivate_products(self):
+        p1 = Product.objects.create(category=self.category, name="P1", slug="p1", sku="B-1", price=1)
+        p2 = Product.objects.create(category=self.category, name="P2", slug="p2", sku="B-2", price=1)
+        response = self.client.post(
+            "/api/v1/products/bulk-deactivate/",
+            {"ids": [p1.id, p2.id]},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["updated"], 2)
+        p1.refresh_from_db()
+        p2.refresh_from_db()
+        self.assertFalse(p1.is_active)
+        self.assertFalse(p2.is_active)
+
+    def test_bulk_deactivate_categories(self):
+        c1 = Category.objects.create(name="دسته ۱", slug="c1")
+        c2 = Category.objects.create(name="دسته ۲", slug="c2")
+        response = self.client.post(
+            "/api/v1/categories/bulk-deactivate/",
+            {"ids": [c1.id, c2.id]},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["updated"], 2)
+        c1.refresh_from_db()
+        c2.refresh_from_db()
+        self.assertFalse(c1.is_active)
+        self.assertFalse(c2.is_active)
+
+    def test_bulk_deactivate_invalid_payload_returns_400(self):
+        response = self.client.post(
+            "/api/v1/products/bulk-deactivate/",
+            {"ids": "not-a-list"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
