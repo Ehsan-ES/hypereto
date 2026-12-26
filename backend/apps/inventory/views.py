@@ -8,6 +8,7 @@ from .models import StockLevel, StockMovement
 from .serializers import StockLevelSerializer, StockMovementSerializer
 from django.db.models import Count, F, Sum
 from rest_framework.settings import api_settings as drf_settings
+from apps.core.export import build_workbook, workbook_http_response
 
 class StockLevelViewSet(viewsets.ModelViewSet):
     queryset = StockLevel.objects.select_related("product")
@@ -15,6 +16,14 @@ class StockLevelViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAdminUser]
     filterset_fields = ["location_code", "product"]
     required_roles = ["inventory_manager", "super_admin"]
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.request.query_params.get("below_reorder") in ("1", "true", "True"):
+            queryset = queryset.annotate(
+                available=F("on_hand") - F("reserved"),
+            ).filter(available__lte=F("reorder_point"))
+        return queryset    
 
     @action(detail=False, methods=["get"], url_path="summary")
     def summary(self, request):
@@ -35,6 +44,51 @@ class StockLevelViewSet(viewsets.ModelViewSet):
             "low_stock_count": low_stock_count,
             "page_size": drf_settings.PAGE_SIZE,
         })    
+
+    def _below_reorder_queryset(self):
+        return (
+            StockLevel.objects.select_related("product")
+            .annotate(available=F("on_hand") - F("reserved"))
+            .filter(available__lte=F("reorder_point"))
+            .order_by("available", "product__name")
+        )
+
+    @action(detail=False, methods=["get"], url_path="low-stock")
+    def low_stock(self, request):
+        """لیست اقلام زیر نقطه سفارش با pagination استاندارد."""
+        queryset = self._below_reorder_queryset()
+        page = self.paginate_queryset(queryset)
+        if page is not None:
+            serializer = self.get_serializer(page, many=True)
+            return self.get_paginated_response(serializer.data)
+        serializer = self.get_serializer(queryset, many=True)
+        return Response(serializer.data)
+
+    @action(detail=False, methods=["get"], url_path="low-stock/export")
+    def low_stock_export(self, request):
+        """خروجی Excel از اقلام زیر نقطه سفارش."""
+        queryset = self._below_reorder_queryset()
+        headers = [
+            "شناسه انبار", "محصول", "کد محصول (SKU)", "انبار",
+            "موجودی", "رزرو", "قابل فروش", "نقطه سفارش", "کمبود",
+        ]
+        rows = []
+        for level in queryset:
+            available = level.on_hand - level.reserved
+            diff = level.reorder_point - available
+            rows.append([
+                level.id,
+                level.product.name,
+                level.product.sku,
+                level.location_code,
+                level.on_hand,
+                level.reserved,
+                available,
+                level.reorder_point,
+                max(0, diff),
+            ])
+        wb = build_workbook("Low Stock", headers, rows)
+        return workbook_http_response(wb, "low-stock.xlsx")
 
     @action(detail=False, methods=["post"], url_path="adjust")
     def adjust(self, request):

@@ -92,3 +92,47 @@ class StockLevelSummaryAndPaginationTests(TestCase):
         self.assertEqual(level.reorder_point, 99)
         self.assertEqual(level.on_hand, 10)
         self.assertEqual(level.reserved, 0)
+
+class LowStockApiTests(TestCase):
+    """فیلتر زیر نقطه سفارش + action low-stock + export."""
+
+    def setUp(self):
+        self.staff = get_user_model().objects.create_user(
+            username="low-stock-staff", password="x", is_staff=True, is_superuser=True,
+        )
+        self.client = APIClient()
+        self.client.force_authenticate(self.staff)
+        self.category = Category.objects.create(name="دستهٔ کمبود")
+
+        p_low = Product.objects.create(category=self.category, name="کم", slug="low-1", sku="LOW-1", price=100)
+        p_ok = Product.objects.create(category=self.category, name="کافی", slug="ok-1", sku="OK-1", price=100)
+        p_border = Product.objects.create(category=self.category, name="مرزی", slug="border-1", sku="BORDER-1", price=100)
+
+        StockLevel.objects.create(product=p_low, location_code="main", on_hand=5, reserved=1, reorder_point=10)   # available=4 → کم
+        StockLevel.objects.create(product=p_ok, location_code="main", on_hand=20, reserved=0, reorder_point=5)   # available=20 → سالم
+        StockLevel.objects.create(product=p_border, location_code="main", on_hand=10, reserved=2, reorder_point=8)  # available=8 == 8 → کم (مرزی)
+
+    def test_low_stock_action_returns_only_below_reorder(self):
+        response = self.client.get("/api/v1/stock-levels/low-stock/")
+        self.assertEqual(response.status_code, 200)
+        results = response.data["results"] if isinstance(response.data, dict) else response.data
+        names = {r["product_name"] for r in results}
+        self.assertEqual(names, {"کم", "مرزی"})
+
+    def test_below_reorder_query_param_filter(self):
+        response = self.client.get("/api/v1/stock-levels/?below_reorder=true")
+        self.assertEqual(response.status_code, 200)
+        names = {r["product_name"] for r in response.data["results"]}
+        self.assertEqual(names, {"کم", "مرزی"})
+
+    def test_low_stock_export_returns_xlsx(self):
+        response = self.client.get("/api/v1/stock-levels/low-stock/export/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("spreadsheetml", response["Content-Type"])
+        from openpyxl import load_workbook
+        import io
+        wb = load_workbook(io.BytesIO(response.content))
+        ws = wb["Low Stock"]
+        # هدر + ۲ ردیف کم‌موجودی
+        self.assertEqual(ws.max_row, 3)
+        self.assertEqual(ws["A1"].value, "شناسه انبار")

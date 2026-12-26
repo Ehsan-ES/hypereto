@@ -469,6 +469,7 @@ export function InventoryPage({ products, movements, token, onRefresh }) {
   });
   const [editingRp, setEditingRp] = useState({});
   const [rpSaving, setRpSaving] = useState({});
+  const [lowStockOpen, setLowStockOpen] = useState(false);
 
   const setPage = (next) => {
     sessionStorage.setItem("hypereto_inv_page", String(next));
@@ -584,7 +585,15 @@ export function InventoryPage({ products, movements, token, onRefresh }) {
       </header>
       <div className="cms-stats">
         <div><small>ارزش تقریبی موجودی</small><b>{money(summary.total_value)}</b></div>
-        <div><small>اقلام زیر نقطهٔ سفارش</small><b>{Number(summary.low_stock_count || 0).toLocaleString("fa-IR")}</b></div>
+        <button
+          type="button"
+          className="cms-stat-button"
+          onClick={() => setLowStockOpen(true)}
+          title="مشاهدهٔ اقلام زیر نقطه سفارش"
+        >
+          <small>اقلام زیر نقطهٔ سفارش</small>
+          <b>{Number(summary.low_stock_count || 0).toLocaleString("fa-IR")}</b>
+        </button>
         <div><small>تعداد محل/ردیف انبار</small><b>{Number(summary.total_levels || 0).toLocaleString("fa-IR")}</b></div>
       </div>
       <form className="cms-box cms-operations-form" onSubmit={submit}>
@@ -770,6 +779,9 @@ export function InventoryPage({ products, movements, token, onRefresh }) {
           {!movements.length && <p className="cms-empty">گردشی ثبت نشده است.</p>}
         </div>
       </section>
+      {lowStockOpen && (
+        <LowStockModal token={token} onClose={() => setLowStockOpen(false)} />
+      )}
     </div>
   );
 }
@@ -1546,6 +1558,148 @@ function ImportProductsButton({ token, onRefresh }) {
           </div>
         </div>
       )}
+      
     </>
+  );
+
+
+}
+  function LowStockModal({ token, onClose }) {
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [exporting, setExporting] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    const run = async () => {
+      setLoading(true);
+      setError("");
+      try {
+        const all = [];
+        let url = "stock-levels/low-stock/";
+        let guard = 0;
+        while (url && guard < 20) {
+          const body = await cmsRequest(token, url);
+          if (Array.isArray(body)) {
+            all.push(...body);
+            break;
+          }
+          all.push(...(body.results || []));
+          if (body.next) {
+            const u = new URL(body.next);
+            url = `stock-levels/low-stock/${u.search}`;
+          } else {
+            url = null;
+          }
+          guard += 1;
+        }
+        if (!cancelled) setItems(all);
+      } catch (reason) {
+        if (!cancelled) setError(reason.message);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    run();
+    return () => { cancelled = true; };
+  }, [token]);
+
+  const exportExcel = async () => {
+    setError("");
+    setExporting(true);
+    try {
+      const response = await fetch(`${API_BASE_URL}/stock-levels/low-stock/export/`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.detail || "خروجی ناموفق بود.");
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "low-stock.xlsx";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (reason) {
+      setError(reason.message);
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  return (
+    <div
+      className="cms-modal-shade"
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <div className="cms-modal" style={{ maxWidth: "960px" }}>
+        <header>
+          <h2>اقلام زیر نقطه سفارش</h2>
+          <button type="button" onClick={onClose}><Icon name="close" /></button>
+        </header>
+        <section className="cms-modal-fields">
+          {error && <p className="cms-inline-error">{error}</p>}
+          {loading && <p className="cms-empty">در حال بارگذاری…</p>}
+          {!loading && items.length === 0 && (
+            <p className="cms-empty">هیچ قلمی زیر نقطه سفارش نیست. 🎉</p>
+          )}
+          {!loading && items.length > 0 && (
+            <>
+              <p className="cms-import-hint">
+                {items.length.toLocaleString("fa-IR")} قلم — مرتب‌شده بر اساس کمبود.
+              </p>
+              <div className="cms-table-wrap" style={{ maxHeight: "50vh", overflowY: "auto" }}>
+                <table className="cms-table">
+                  <thead>
+                    <tr>
+                      <th>محصول</th>
+                      <th>انبار</th>
+                      <th>موجودی</th>
+                      <th>رزرو</th>
+                      <th>قابل فروش</th>
+                      <th>نقطه سفارش</th>
+                      <th>کمبود</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {items.map((item) => {
+                      const available = Number(item.on_hand) - Number(item.reserved);
+                      const diff = Math.max(0, Number(item.reorder_point) - available);
+                      return (
+                        <tr key={item.id}>
+                          <td>{item.product_name}</td>
+                          <td>{item.location_code}</td>
+                          <td>{Number(item.on_hand).toLocaleString("fa-IR")}</td>
+                          <td>{Number(item.reserved).toLocaleString("fa-IR")}</td>
+                          <td className="cms-stock-low">{available.toLocaleString("fa-IR")}</td>
+                          <td>{Number(item.reorder_point).toLocaleString("fa-IR")}</td>
+                          <td className="cms-stock-low">{diff.toLocaleString("fa-IR")}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </section>
+        <footer>
+          <button type="button" onClick={onClose}>بستن</button>
+          <button
+            type="button"
+            className="cms-outline"
+            onClick={exportExcel}
+            disabled={exporting || loading}
+          >
+            <Icon name="download" /> {exporting ? "در حال تهیه…" : "خروجی Excel"}
+          </button>
+        </footer>
+      </div>
+    </div>
   );
 }
