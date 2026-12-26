@@ -8,6 +8,7 @@ from django.shortcuts import get_object_or_404
 from apps.inventory.models import StockLevel, StockMovement
 from .models import Order, OrderItem
 from .serializers import OrderCreateSerializer, OrderSerializer
+from apps.core.export import build_workbook, workbook_http_response
 
 
 class OrderViewSet(viewsets.ModelViewSet):
@@ -117,3 +118,29 @@ class OrderViewSet(viewsets.ModelViewSet):
             order.save(update_fields=["status", "updated_at"])
 
         return Response(OrderSerializer(order, context=self.get_serializer_context()).data)
+
+    @action(detail=False, methods=["get"], url_path="export", permission_classes=[IsAdminUser])
+    def export(self, request):
+        queryset = self.filter_queryset(self.get_queryset())
+        status_filter = request.query_params.get("status")
+        if status_filter:
+            queryset = queryset.filter(status=status_filter)
+        headers = [
+            "شماره سفارش", "مشتری", "وضعیت", "تعداد اقلام",
+            "جمع جزء", "هزینه ارسال", "تخفیف", "مبلغ نهایی", "تاریخ ثبت",
+        ]
+        rows = []
+        for o in queryset:
+            rows.append([
+                o.id,
+                o.customer.username if o.customer_id else "",
+                o.status,
+                len(o.items.all()),
+                o.subtotal,
+                o.shipping_fee,
+                o.discount_total,
+                o.total,
+                o.created_at.strftime("%Y-%m-%d %H:%M") if o.created_at else "",
+            ])
+        wb = build_workbook("Orders", headers, rows)
+        return workbook_http_response(wb, "orders.xlsx")

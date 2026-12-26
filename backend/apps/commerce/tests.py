@@ -174,3 +174,31 @@ class OrderApiTests(TestCase):
         self.assertEqual(level.on_hand, 10)     # دست‌نخورده
         self.assertEqual(level.reserved, 0)     # آزاد شده
         self.assertFalse(StockMovement.objects.filter(kind=StockMovement.Kind.RETURN).exists())
+
+class OrderExportTests(TestCase):
+    def setUp(self):
+        self.staff = get_user_model().objects.create_user(
+            username="export-order-staff", password="x", is_staff=True, is_superuser=True,
+        )
+        self.client = APIClient()
+        self.client.force_authenticate(self.staff)
+
+    def test_orders_export_xlsx_and_status_filter(self):
+        customer = get_user_model().objects.create_user(username="export-customer")
+        Order.objects.create(customer=customer, status=Order.Status.PAID, subtotal=1000, total=1000)
+        Order.objects.create(customer=customer, status=Order.Status.SHIPPED, subtotal=2000, total=2000)
+
+        response = self.client.get("/api/v1/orders/export/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("spreadsheetml", response["Content-Type"])
+        from openpyxl import load_workbook
+        import io
+        wb = load_workbook(io.BytesIO(response.content))
+        ws = wb["Orders"]
+        self.assertEqual(ws.max_row, 3)  # هدر + ۲ سفارش
+
+        filtered = self.client.get("/api/v1/orders/export/?status=paid")
+        self.assertEqual(filtered.status_code, 200)
+        wb = load_workbook(io.BytesIO(filtered.content))
+        ws = wb["Orders"]
+        self.assertEqual(ws.max_row, 2)  # هدر + ۱ سفارش

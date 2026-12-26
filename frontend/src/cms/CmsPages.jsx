@@ -166,10 +166,18 @@ function Resource({ kind, items, categories, token, onSave, onDelete, onRefresh 
             onChange={(event) => setQuery(event.target.value)}
           />
           {kind === "products" && <ImportProductsButton token={token} onRefresh={onRefresh} />}
+          {(kind === "products" || kind === "categories") && (
+            <ExportExcelButton
+              token={token}
+              path={`${schema.api}/export/`}
+              filename={`${schema.api}.xlsx`}
+            />
+          )}
           <button className="cms-primary" onClick={create}>
             <Icon name="add" />افزودن
           </button>
         </div>
+        
       </header>
       {error && <p className="cms-inline-error">{error}</p>}
       <div className="cms-table-wrap">
@@ -436,7 +444,7 @@ export function OrdersPage({ items, token, onRefresh }) {
   const [statuses, setStatuses] = useState({}); const [error, setError] = useState("");
   const labels = { pending: "در انتظار", paid: "پرداخت‌شده", processing: "در حال آماده‌سازی", shipped: "ارسال‌شده", delivered: "تحویل‌شده", cancelled: "لغوشده", refunded: "مرجوع‌شده" };
   const changeStatus = async (item) => { setError(""); try { await cmsRequest(token, `orders/${item.id}/status/`, { method: "PATCH", body: JSON.stringify({ status: statuses[item.id] || item.status }) }); await onRefresh(); } catch (reason) { setError(reason.message); } };
-  return <div className="cms-content"><header className="cms-page-heading"><div><h2>سفارش‌ها</h2><p>با تغییر وضعیت، موجودی رزروشده آزاد یا هنگام ارسال از انبار کسر می‌شود.</p></div></header>{error && <p className="cms-inline-error">{error}</p>}{items.length ? <div className="cms-table-wrap"><table className="cms-table"><thead><tr><th>شماره</th><th>مشتری</th><th>وضعیت فعلی</th><th>مبلغ</th><th>تاریخ</th><th>به‌روزرسانی</th></tr></thead><tbody>{items.map((item) => <tr key={item.id}><td>#{item.id}</td><td>{item.customer || "—"}</td><td>{labels[item.status] || item.status}</td><td>{Number(item.total).toLocaleString("fa-IR")} تومان</td><td>{new Date(item.created_at).toLocaleDateString("fa-IR")}</td><td><div className="cms-order-status"><select value={statuses[item.id] || item.status} onChange={(event) => setStatuses({ ...statuses, [item.id]: event.target.value })}>{Object.entries(labels).map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select><button className="cms-outline" onClick={() => changeStatus(item)}>ثبت</button></div></td></tr>)}</tbody></table></div> : <p className="cms-empty">هنوز سفارشی در دیتابیس ثبت نشده است.</p>}</div>;
+    return <div className="cms-content"><header className="cms-page-heading"><div><h2>سفارش‌ها</h2><p>با تغییر وضعیت، موجودی رزروشده آزاد یا هنگام ارسال از انبار کسر می‌شود.</p></div><div className="cms-page-actions"><ExportExcelButton token={token} path="orders/export/" filename="orders.xlsx" /></div></header>{error && <p className="cms-inline-error">{error}</p>}{items.length ? <div className="cms-table-wrap"><table className="cms-table"><thead><tr><th>شماره</th><th>مشتری</th><th>وضعیت فعلی</th><th>مبلغ</th><th>تاریخ</th><th>به‌روزرسانی</th></tr></thead><tbody>{items.map((item) => <tr key={item.id}><td>#{item.id}</td><td>{item.customer || "—"}</td><td>{labels[item.status] || item.status}</td><td>{Number(item.total).toLocaleString("fa-IR")} تومان</td><td>{new Date(item.created_at).toLocaleDateString("fa-IR")}</td><td><div className="cms-order-status"><select value={statuses[item.id] || item.status} onChange={(event) => setStatuses({ ...statuses, [item.id]: event.target.value })}>{Object.entries(labels).map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select><button className="cms-outline" onClick={() => changeStatus(item)}>ثبت</button></div></td></tr>)}</tbody></table></div> : <p className="cms-empty">هنوز سفارشی در دیتابیس ثبت نشده است.</p>}</div>;
 }
 
 const money = (value) => `${Number(value || 0).toLocaleString("fa-IR")} تومان`;
@@ -1701,5 +1709,46 @@ function ImportProductsButton({ token, onRefresh }) {
         </footer>
       </div>
     </div>
+  );
+}
+function ExportExcelButton({ token, path, filename, label = "خروجی Excel" }) {
+  const [busy, setBusy] = useState(false);
+
+  const download = async () => {
+    setBusy(true);
+    try {
+      const response = await fetch(`${API_BASE_URL}/${path}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.detail || "خروجی ناموفق بود.");
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (reason) {
+      window.alert(reason.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      className="cms-outline"
+      onClick={download}
+      disabled={busy}
+      title={label}
+    >
+      <Icon name="download" /> {busy ? "در حال تهیه…" : label}
+    </button>
   );
 }

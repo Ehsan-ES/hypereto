@@ -15,6 +15,8 @@ from .serializers import CategorySerializer, ProductSerializer
 from .services import import_products_from_zip, build_import_template
 from .throttles import ProductImportThrottle
 from django.db.models import ProtectedError
+from apps.core.export import build_workbook, workbook_http_response
+
 
 class ProductCursorPagination(CursorPagination):
     """Cursor pagination برای لیست محصولات storefront (غیر staff).
@@ -62,6 +64,22 @@ class CategoryViewSet(viewsets.ModelViewSet):
             )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
+    @action(detail=False, methods=["get"], url_path="export")
+    def export(self, request):
+        queryset = self.filter_queryset(self.get_queryset())
+        headers = ["شناسه", "نام", "دسته مادر", "نامک", "ترتیب", "فعال"]
+        rows = []
+        for c in queryset:
+            rows.append([
+                c.id,
+                c.name,
+                c.parent.name if c.parent_id else "",
+                c.slug,
+                c.sort_order,
+                "بله" if c.is_active else "خیر",
+            ])
+        wb = build_workbook("Categories", headers, rows)
+        return workbook_http_response(wb, "categories.xlsx")
 
 class ProductViewSet(viewsets.ModelViewSet):
     queryset = Product.objects.select_related("category").prefetch_related("stock_levels")
@@ -199,3 +217,35 @@ class ProductViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=False, methods=["get"], url_path="export")
+    def export(self, request):
+        queryset = self.filter_queryset(self.get_queryset())
+        headers = [
+            "شناسه", "نام", "کد محصول", "دسته‌بندی", "برند",
+            "قیمت", "قیمت قبل از تخفیف", "درصد تخفیف", "قیمت خرید",
+            "موجودی", "نقطه سفارش", "واحد",
+            "فعال", "قابل خرید", "ویژه", "تاریخ ایجاد",
+        ]
+        rows = []
+        for p in queryset:
+            rows.append([
+                p.id,
+                p.name,
+                p.sku,
+                p.category.name if p.category_id else "",
+                p.brand,
+                p.price,
+                p.compare_at_price or "",
+                p.discount_percent,
+                p.cost_price,
+                p.stock_quantity,
+                p.reorder_point,
+                p.unit,
+                "بله" if p.is_active else "خیر",
+                "بله" if p.is_available else "خیر",
+                "بله" if p.is_featured else "خیر",
+                p.created_at.strftime("%Y-%m-%d %H:%M") if p.created_at else "",
+            ])
+        wb = build_workbook("Products", headers, rows)
+        return workbook_http_response(wb, "products.xlsx")

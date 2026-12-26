@@ -454,3 +454,41 @@ class ProductReorderPointTests(TestCase):
             "name": "P", "sku": "RP-3", "price": 1000, "reorder_point": -1,
         }, format="json")
         self.assertEqual(response.status_code, 400)
+
+
+class ExportExcelTests(TestCase):
+    def setUp(self):
+        self.staff = get_user_model().objects.create_user(
+            username="export-catalog-staff", password="x", is_staff=True, is_superuser=True,
+        )
+        self.client = APIClient()
+        self.client.force_authenticate(self.staff)
+        self.category = Category.objects.create(name="دستهٔ صادرات", slug="export-cat")
+
+    def test_products_export_xlsx(self):
+        Product.objects.create(
+            category=self.category, name="محصول صادرات", slug="ex-p",
+            sku="EX-1", price=5000, brand="برند تست",
+        )
+        response = self.client.get("/api/v1/products/export/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("spreadsheetml", response["Content-Type"])
+        from openpyxl import load_workbook
+        import io
+        wb = load_workbook(io.BytesIO(response.content))
+        ws = wb["Products"]
+        self.assertEqual(ws.max_row, 2)  # هدر + ۱ محصول
+        self.assertEqual(ws["A1"].value, "شناسه")
+        self.assertEqual(ws.cell(row=2, column=2).value, "محصول صادرات")
+        self.assertEqual(ws.cell(row=2, column=3).value, "EX-1")
+
+    def test_categories_export_xlsx(self):
+        response = self.client.get("/api/v1/categories/export/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("spreadsheetml", response["Content-Type"])
+        from openpyxl import load_workbook
+        import io
+        wb = load_workbook(io.BytesIO(response.content))
+        ws = wb["Categories"]
+        self.assertEqual(ws["A1"].value, "شناسه")
+        self.assertEqual(ws.max_row, 2)  # هدر + ۱ دسته
