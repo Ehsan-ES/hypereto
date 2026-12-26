@@ -23,6 +23,7 @@ const schemas = {
     ["discount_starts_at", "شروع تخفیف (اختیاری)", "jalali_datetime"],
     ["discount_ends_at", "پایان تخفیف (اختیاری)", "jalali_datetime"],
     ["stock_quantity", "موجودی انبار", "number", false, "تعداد موجودی — اگر خالی، صفر"],
+    ["reorder_point", "نقطه سفارش (اختیاری)", "number", false, "هشدار کمبود — وقتی موجودی قابل فروش به این مقدار برسد، در لیست زیر نقطه سفارش نمایش داده می‌شود"],
     ["cost_price", "قیمت خرید (اختیاری)", "number", false, "بهای تمام‌شده — برای محاسبه سود"],
     ["unit", "مقدار / وزن / حجم هر بسته", "text", false, "مثال: ۵۰۰ گرم، ۱ کیلوگرم، ۹۰۰ میلی‌لیتر، هر عدد"],
     ["icon_name", "آیکون Material (اختیاری)", "text", false, "مثال: water_drop، coffee"],
@@ -50,10 +51,23 @@ function Resource({ kind, items, categories, token, onSave, onDelete, onRefresh 
   const [query, setQuery] = useState("");
   const [record, setRecord] = useState(null);
   const [error, setError] = useState("");
-  const filtered = items.filter((item) => `${item.name || item.title} ${item.sku || ""}`.toLowerCase().includes(query.toLowerCase()));
+
+  const sortedItems = kind === "categories"
+    ? [...items].sort((a, b) => {
+        const oa = Number(a.sort_order ?? 0);
+        const ob = Number(b.sort_order ?? 0);
+        if (oa !== ob) return oa - ob;
+        return String(a.name || "").localeCompare(String(b.name || ""), "fa");
+      })
+    : items;
+
+  const filtered = sortedItems.filter((item) =>
+    `${item.name || item.title} ${item.sku || ""}`.toLowerCase().includes(query.toLowerCase())
+  );
+
   const create = () => {
-  const values = Object.fromEntries(
-    schema.fields.map(([key, , type]) => [
+    const values = Object.fromEntries(
+      schema.fields.map(([key, , type]) => [
         key,
         type === "check" ? ["is_active", "is_available"].includes(key) : "",
       ])
@@ -62,114 +76,170 @@ function Resource({ kind, items, categories, token, onSave, onDelete, onRefresh 
       values.category = safeCategories[0]?.id || "";
       values.discount_mode = "none";
     }
+    if (kind === "categories") {
+      const maxOrder = items.reduce((m, i) => Math.max(m, Number(i.sort_order || 0)), 0);
+      values.sort_order = maxOrder + 1;
+    }
     setRecord({ id: null, ...values });
   };
 
-const submit = async (form, id) => {
-  const payload = { ...form };
-  if (kind === "products") {
-    payload.category = Number(form.category);
-    payload.cost_price = Number(form.cost_price || 0);
+  const submit = async (form, id) => {
+    const payload = { ...form };
+    if (kind === "products") {
+      payload.category = Number(form.category);
+      payload.cost_price = Number(form.cost_price || 0);
 
-    const basePrice = Number(form.price || 0);
-    if (form.discount_mode === "percent" && Number(form.discount_percent) > 0) {
-      payload.compare_at_price = basePrice;
-      payload.price = Math.round(basePrice * (100 - Number(form.discount_percent)) / 100);
-    } else if (form.discount_mode === "manual" && Number(form.sale_price) > 0 && Number(form.sale_price) < basePrice) {
-      payload.compare_at_price = basePrice;
-      payload.price = Number(form.sale_price);
-    } else {
-      payload.compare_at_price = null;
-      payload.price = basePrice;
+      const basePrice = Number(form.price || 0);
+      if (form.discount_mode === "percent" && Number(form.discount_percent) > 0) {
+        payload.compare_at_price = basePrice;
+        payload.price = Math.round(basePrice * (100 - Number(form.discount_percent)) / 100);
+      } else if (form.discount_mode === "manual" && Number(form.sale_price) > 0 && Number(form.sale_price) < basePrice) {
+        payload.compare_at_price = basePrice;
+        payload.price = Number(form.sale_price);
+      } else {
+        payload.compare_at_price = null;
+        payload.price = basePrice;
+      }
+
+      if (payload.stock_quantity === "" || payload.stock_quantity === null || payload.stock_quantity === undefined) {
+        delete payload.stock_quantity;
+      } else {
+        payload.stock_quantity = Number(payload.stock_quantity);
+      }
+
+          // نقطه سفارش — اگر خالی بود، نفرست
+      if (payload.reorder_point === "" || payload.reorder_point === null || payload.reorder_point === undefined) {
+        delete payload.reorder_point;
+      } else {
+        payload.reorder_point = Number(payload.reorder_point);
+      }
+
+      delete payload.discount_mode;
+      delete payload.discount_percent;
+      delete payload.sale_price;
+
+      try {
+        payload.specifications = Object.fromEntries(
+          String(form.specifications || "")
+            .split("\n")
+            .map((line) => line.split(":"))
+            .filter((parts) => parts.length > 1 && parts[0].trim())
+            .map(([key, ...value]) => [key.trim(), value.join(":").trim()])
+        );
+      } catch {
+        payload.specifications = {};
+      }
+
+      if (form.discount_mode === "none" || !form.discount_mode) {
+        payload.discount_starts_at = null;
+        payload.discount_ends_at = null;
+      }
     }
-
-    // موجودی — اگر خالی بود، نفرست (بک‌اند نادیده می‌گیرد)
-    if (payload.stock_quantity === "" || payload.stock_quantity === null || payload.stock_quantity === undefined) {
-      delete payload.stock_quantity;
-    } else {
-      payload.stock_quantity = Number(payload.stock_quantity);
+    if (kind === "categories") {
+      payload.parent = form.parent ? Number(form.parent) : null;
+      payload.sort_order = Number(form.sort_order || 0);
     }
-
-    // پاکسازی فیلدهای کمکی
-    delete payload.discount_mode;
-    delete payload.discount_percent;
-    delete payload.sale_price;
-
+    if (kind === "articles") {
+      payload.published_at = form.is_published ? new Date().toISOString() : null;
+    }
     try {
-      payload.specifications = Object.fromEntries(
-        String(form.specifications || "")
-          .split("\n")
-          .map((line) => line.split(":"))
-          .filter((parts) => parts.length > 1 && parts[0].trim())
-          .map(([key, ...value]) => [key.trim(), value.join(":").trim()])
-      );
-    } catch {
-      payload.specifications = {};
+      await onSave(schema.api, payload, id);
+      setRecord(null);
+      setError("");
+    } catch (reason) {
+      setError(reason.message);
     }
+  };
 
-    // حذف تاریخ‌ها اگر نوع تخفیف «بدون» است
-    if (form.discount_mode === "none" || !form.discount_mode) {
-      payload.discount_starts_at = null;
-      payload.discount_ends_at = null;
-    }
-  }
-  if (kind === "categories") {
-    payload.parent = form.parent ? Number(form.parent) : null;
-    payload.sort_order = Number(form.sort_order || 0);
-  }
-  if (kind === "articles") {
-    payload.published_at = form.is_published ? new Date().toISOString() : null;
-  }
-  try {
-    await onSave(schema.api, payload, id);
-    setRecord(null);
-    setError("");
-  } catch (reason) {
-    setError(reason.message);
-  }
-};
-    return <div className="cms-content"><header className="cms-page-heading"><div><h2>{schema.title}</h2><p>{items.length} مورد ثبت شده؛ وضعیت انتشار و فعال‌بودن را هم کنترل کن.</p></div><div className="cms-page-actions"><input className="cms-search-input" placeholder="جستجو…" value={query} onChange={(event) => setQuery(event.target.value)} />{kind === "products" && <ImportProductsButton token={token} onRefresh={onRefresh} />}<button className="cms-primary" onClick={create}><Icon name="add" />افزودن</button></div></header>{error && <p className="cms-inline-error">{error}</p>}
-    <div className="cms-table-wrap"><table className="cms-table"><thead><tr>{kind === "products" ? <><th>نام</th><th>شناسه</th><th>دسته</th><th>قیمت</th><th>وضعیت</th></> : <><th>عنوان</th><th>دسته</th><th>انتشار</th></>}<th>عملیات</th></tr></thead><tbody>
-    {filtered.map((item) => (
-      <tr key={item.id}>
-        {kind === "products" ? (
-          <>
-            <td>{item.name}</td>
-            <td>{item.sku}</td>
-            <td>{item.category_name}</td>
-            <td>{Number(item.price).toLocaleString("fa-IR")} تومان</td>
-            <td>{!item.is_active ? "پنهان" : item.is_available === false ? "ناموجود" : "موجود"}</td>
-          </>
-        ) : kind === "categories" ? (
-          <>
-            <td>{item.name}</td>
-            <td>
-              {item.parent
-                ? (safeCategories.find((c) => c.id === item.parent)?.name || `#${item.parent}`)
-                : "—"}
-            </td>
-            <td>{item.is_active ? "فعال" : "غیرفعال"}</td>
-          </>
-        ) : (
-          <>
-            <td>{item.title}</td>
-            <td>{item.category || "—"}</td>
-            <td>{item.is_published ? "منتشرشده" : "پیش‌نویس"}</td>
-          </>
-        )}
-        <td>
-          <button onClick={() => setRecord(item)} title="ویرایش">
-            <Icon name="edit" />
+  return (
+    <div className="cms-content">
+      <header className="cms-page-heading">
+        <div>
+          <h2>{schema.title}</h2>
+          <p>{items.length} مورد ثبت شده؛ وضعیت انتشار و فعال‌بودن را هم کنترل کن.</p>
+        </div>
+        <div className="cms-page-actions">
+          <input
+            className="cms-search-input"
+            placeholder="جستجو…"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          {kind === "products" && <ImportProductsButton token={token} onRefresh={onRefresh} />}
+          <button className="cms-primary" onClick={create}>
+            <Icon name="add" />افزودن
           </button>
-          <button onClick={() => window.confirm("حذف شود؟") && onDelete(schema.api, item.id)} title="حذف">
-            <Icon name="delete" />
-          </button>
-        </td>
-      </tr>
-    ))}
-</tbody></table></div>
-    {record && <EditModal record={record} schema={schema} categories={safeCategories} token={token} onClose={() => setRecord(null)} onSave={submit} />}
-  </div>;
+        </div>
+      </header>
+      {error && <p className="cms-inline-error">{error}</p>}
+      <div className="cms-table-wrap">
+        <table className="cms-table">
+          <thead>
+            <tr>
+              {kind === "products" ? (
+                <><th>نام</th><th>شناسه</th><th>دسته</th><th>قیمت</th><th>وضعیت</th></>
+              ) : kind === "categories" ? (
+                <><th>عنوان</th><th>دسته مادر</th><th>ترتیب</th><th>انتشار</th></>
+              ) : (
+                <><th>عنوان</th><th>دسته</th><th>انتشار</th></>
+              )}
+              <th>عملیات</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.map((item) => (
+              <tr key={item.id}>
+                {kind === "products" ? (
+                  <>
+                    <td>{item.name}</td>
+                    <td>{item.sku}</td>
+                    <td>{item.category_name}</td>
+                    <td>{Number(item.price).toLocaleString("fa-IR")} تومان</td>
+                    <td>{!item.is_active ? "پنهان" : item.is_available === false ? "ناموجود" : "موجود"}</td>
+                  </>
+                ) : kind === "categories" ? (
+                  <>
+                    <td>{item.name}</td>
+                    <td>
+                      {item.parent
+                        ? (safeCategories.find((c) => c.id === item.parent)?.name || `#${item.parent}`)
+                        : "—"}
+                    </td>
+                    <td>{Number(item.sort_order ?? 0).toLocaleString("fa-IR")}</td>
+                    <td>{item.is_active ? "فعال" : "غیرفعال"}</td>
+                  </>
+                ) : (
+                  <>
+                    <td>{item.title}</td>
+                    <td>{item.category || "—"}</td>
+                    <td>{item.is_published ? "منتشرشده" : "پیش‌نویس"}</td>
+                  </>
+                )}
+                <td>
+                  <button onClick={() => setRecord(item)} title="ویرایش">
+                    <Icon name="edit" />
+                  </button>
+                  <button onClick={() => onDelete(schema.api, item.id)} title="حذف">
+                    <Icon name="delete" />
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {record && (
+        <EditModal
+          record={record}
+          schema={schema}
+          categories={safeCategories}
+          token={token}
+          onClose={() => setRecord(null)}
+          onSave={submit}
+        />
+      )}
+    </div>
+  );
 }
 
 function EditModal({ record, schema, categories, token, onClose, onSave }) {
@@ -380,39 +450,329 @@ async function cmsRequest(token, path, options = {}) {
   return result;
 }
 
-export function InventoryPage({ products, stockLevels, movements, onRefresh }) {
-  const [values, setValues] = useState({ product: "", quantity_delta: "", kind: "adjustment", location_code: "main", reference: "", note: "" });
+export function InventoryPage({ products, movements, token, onRefresh }) {
+  const [values, setValues] = useState({
+    product: "", quantity_delta: "", kind: "adjustment",
+    location_code: "main", reference: "", note: "",
+  });
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [saving, setSaving] = useState(false);
-  const productsById = Object.fromEntries(products.map((product) => [product.id, product]));
-  const inventoryValue = stockLevels.reduce((sum, level) => sum + Number(level.on_hand || 0) * Number(productsById[level.product]?.cost_price || 0), 0);
-  const lowStock = stockLevels.filter((level) => Number(level.on_hand) - Number(level.reserved) <= Number(level.reorder_point));
-  const update = (key, value) => setValues((old) => ({ ...old, [key]: value }));
-  const submit = async (event) => {
-    event.preventDefault(); setError(""); setSuccess(""); setSaving(true);
-    try {
-      await cmsRequest(sessionStorage.getItem("hypereto_cms_access"), "stock-levels/adjust/", { method: "POST", body: JSON.stringify({ ...values, product: Number(values.product), quantity_delta: Number(values.quantity_delta) }) });
-      setSuccess("موجودی و گردش انبار با موفقیت ثبت شد."); setValues((old) => ({ ...old, quantity_delta: "", reference: "", note: "" })); await onRefresh();
-    } catch (reason) { setError(reason.message); } finally { setSaving(false); }
-  };
-  return <div className="cms-content">
-    <header className="cms-page-heading"><div><h2>انبارداری و گردش کالا</h2><p>اصلاح موجودی به‌صورت تراکنشی انجام می‌شود و در دفتر گردش ثبت خواهد شد.</p></div></header>
-    <div className="cms-stats"><div><small>ارزش تقریبی موجودی</small><b>{money(inventoryValue)}</b></div><div><small>اقلام زیر نقطهٔ سفارش</small><b>{lowStock.length.toLocaleString("fa-IR")}</b></div><div><small>تعداد محل/ردیف انبار</small><b>{stockLevels.length.toLocaleString("fa-IR")}</b></div></div>
-    <form className="cms-box cms-operations-form" onSubmit={submit}><header><div><h2>ثبت ورود، خروج یا اصلاح</h2><p>مقدار مثبت برای افزایش و مقدار منفی برای کاهش موجودی است.</p></div></header>
-      <div className="cms-home-fields"><label className="cms-field"><span>محصول</span><select required value={values.product} onChange={(event) => update("product", event.target.value)}><option value="">انتخاب محصول</option>{products.map((item) => <option key={item.id} value={item.id}>{item.name} — {item.sku}</option>)}</select></label>
-        <label className="cms-field"><span>مقدار تغییر (+ / -)</span><input required type="number" step="1" value={values.quantity_delta} onChange={(event) => update("quantity_delta", event.target.value)} /></label>
-        <label className="cms-field"><span>نوع گردش</span><select value={values.kind} onChange={(event) => update("kind", event.target.value)}><option value="adjustment">اصلاح موجودی</option><option value="receipt">رسید کالا</option><option value="return">مرجوعی</option><option value="sale">فروش</option><option value="transfer">انتقال</option></select></label>
-        <label className="cms-field"><span>کد انبار / محل</span><input value={values.location_code} onChange={(event) => update("location_code", event.target.value)} /></label>
-        <label className="cms-field"><span>شماره مرجع</span><input value={values.reference} onChange={(event) => update("reference", event.target.value)} /></label>
-        <label className="cms-field"><span>یادداشت</span><input value={values.note} onChange={(event) => update("note", event.target.value)} /></label></div>
-      {error && <p className="cms-inline-error">{error}</p>}{success && <p className="cms-inline-success">{success}</p>}<button className="cms-primary" disabled={saving || !products.length}>{saving ? "در حال ثبت…" : "ثبت گردش انبار"}</button>
-    </form>
-    <section className="cms-box"><header><div><h2>موجودی فعلی</h2><p>ارزش تقریبی بر اساس بهای تمام‌شدهٔ ثبت‌شده برای کالا محاسبه می‌شود.</p></div></header><div className="cms-table-wrap"><table className="cms-table"><thead><tr><th>محصول</th><th>انبار</th><th>موجودی</th><th>رزرو</th><th>قابل فروش</th><th>نقطه سفارش</th><th>ارزش موجودی</th></tr></thead><tbody>{stockLevels.map((level) => { const available = Number(level.on_hand) - Number(level.reserved); const product = productsById[level.product] || {}; return <tr key={level.id}><td>{level.product_name || product.name}</td><td>{level.location_code}</td><td>{Number(level.on_hand).toLocaleString("fa-IR")}</td><td>{Number(level.reserved).toLocaleString("fa-IR")}</td><td className={available <= Number(level.reorder_point) ? "cms-stock-low" : ""}>{available.toLocaleString("fa-IR")}</td><td>{Number(level.reorder_point).toLocaleString("fa-IR")}</td><td>{money(Number(level.on_hand) * Number(product.cost_price || 0))}</td></tr>; })}</tbody></table>{!stockLevels.length && <p className="cms-empty">هنوز ردیف انباری ثبت نشده است.</p>}</div></section>
-    <section className="cms-box"><header><div><h2>دفتر گردش انبار</h2><p>تاریخچهٔ تغییرات ثبت‌شده برای پیگیری و تطبیق موجودی.</p></div></header><div className="cms-table-wrap"><table className="cms-table"><thead><tr><th>تاریخ</th><th>محصول</th><th>نوع</th><th>تغییر</th><th>مرجع</th><th>یادداشت</th></tr></thead><tbody>{movements.slice(0, 100).map((item) => <tr key={item.id}><td>{new Date(item.created_at).toLocaleString("fa-IR")}</td><td>{item.product_name}</td><td>{item.kind}</td><td className={Number(item.quantity_delta) < 0 ? "cms-stock-low" : ""}>{Number(item.quantity_delta) > 0 ? "+" : ""}{Number(item.quantity_delta).toLocaleString("fa-IR")}</td><td>{item.reference || "—"}</td><td>{item.note || "—"}</td></tr>)}</tbody></table>{!movements.length && <p className="cms-empty">گردشی ثبت نشده است.</p>}</div></section>
-  </div>;
-}
 
+  // Server-side paginated stock levels
+  const [levels, setLevels] = useState([]);
+  const [count, setCount] = useState(0);
+  const [page, setPageState] = useState(() => Number(sessionStorage.getItem("hypereto_inv_page") || 1));
+  const [loadingLevels, setLoadingLevels] = useState(false);
+  const [summary, setSummary] = useState({
+    total_value: 0, low_stock_count: 0, total_levels: 0, page_size: 24,
+  });
+  const [editingRp, setEditingRp] = useState({});
+  const [rpSaving, setRpSaving] = useState({});
+
+  const setPage = (next) => {
+    sessionStorage.setItem("hypereto_inv_page", String(next));
+    setPageState(next);
+  };
+
+  const totalPages = count > 0 && summary.page_size
+    ? Math.max(1, Math.ceil(count / summary.page_size))
+    : 1;
+
+  const fetchLevels = async (nextPage) => {
+    setLoadingLevels(true);
+    try {
+      const body = await cmsRequest(token, `stock-levels/?page=${nextPage}`);
+      setLevels(body.results || []);
+      setCount(body.count || 0);
+    } catch (reason) {
+      if (/Invalid page/i.test(reason.message || "") && nextPage > 1) {
+        setPage(1);
+        return;
+      }
+      setError(reason.message);
+      setLevels([]);
+      setCount(0);
+    } finally {
+      setLoadingLevels(false);
+    }
+  };
+
+  const fetchSummary = async () => {
+    try {
+      const body = await cmsRequest(token, "stock-levels/summary/");
+      setSummary(body);
+    } catch {
+      // silent — summary optional
+    }
+  };
+
+  useEffect(() => {
+    if (!token) return;
+    fetchLevels(page);
+  }, [page, token]);
+
+  useEffect(() => {
+    if (!token) return;
+    fetchSummary();
+  }, [token]);
+
+  const productsById = Object.fromEntries(products.map((product) => [product.id, product]));
+  const update = (key, value) => setValues((old) => ({ ...old, [key]: value }));
+
+  const submit = async (event) => {
+    event.preventDefault();
+    setError("");
+    setSuccess("");
+    setSaving(true);
+    try {
+      await cmsRequest(token, "stock-levels/adjust/", {
+        method: "POST",
+        body: JSON.stringify({
+          ...values,
+          product: Number(values.product),
+          quantity_delta: Number(values.quantity_delta),
+        }),
+      });
+      setSuccess("موجودی و گردش انبار با موفقیت ثبت شد.");
+      setValues((old) => ({ ...old, quantity_delta: "", reference: "", note: "" }));
+      await fetchLevels(page);
+      await fetchSummary();
+      if (onRefresh) await onRefresh();
+    } catch (reason) {
+      setError(reason.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveReorderPoint = async (level) => {
+    const raw = editingRp[level.id];
+    if (raw === undefined) return;
+    const value = Number(raw);
+    if (Number.isNaN(value) || value < 0) {
+      setError("نقطه سفارش معتبر نیست.");
+      return;
+    }
+    setRpSaving((s) => ({ ...s, [level.id]: true }));
+    try {
+      await cmsRequest(token, `stock-levels/${level.id}/`, {
+        method: "PATCH",
+        body: JSON.stringify({ reorder_point: value }),
+      });
+      setLevels((arr) => arr.map((l) => (l.id === level.id ? { ...l, reorder_point: value } : l)));
+      setEditingRp((s) => {
+        const next = { ...s };
+        delete next[level.id];
+        return next;
+      });
+      await fetchSummary();
+    } catch (reason) {
+      setError(reason.message);
+    } finally {
+      setRpSaving((s) => ({ ...s, [level.id]: false }));
+    }
+  };
+
+  return (
+    <div className="cms-content">
+      <header className="cms-page-heading">
+        <div>
+          <h2>انبارداری و گردش کالا</h2>
+          <p>اصلاح موجودی به‌صورت تراکنشی انجام می‌شود و در دفتر گردش ثبت خواهد شد.</p>
+        </div>
+      </header>
+      <div className="cms-stats">
+        <div><small>ارزش تقریبی موجودی</small><b>{money(summary.total_value)}</b></div>
+        <div><small>اقلام زیر نقطهٔ سفارش</small><b>{Number(summary.low_stock_count || 0).toLocaleString("fa-IR")}</b></div>
+        <div><small>تعداد محل/ردیف انبار</small><b>{Number(summary.total_levels || 0).toLocaleString("fa-IR")}</b></div>
+      </div>
+      <form className="cms-box cms-operations-form" onSubmit={submit}>
+        <header>
+          <div>
+            <h2>ثبت ورود، خروج یا اصلاح</h2>
+            <p>مقدار مثبت برای افزایش و مقدار منفی برای کاهش موجودی است.</p>
+          </div>
+        </header>
+        <div className="cms-home-fields">
+          <label className="cms-field">
+            <span>محصول</span>
+            <select required value={values.product} onChange={(event) => update("product", event.target.value)}>
+              <option value="">انتخاب محصول</option>
+              {products.map((item) => (
+                <option key={item.id} value={item.id}>{item.name} — {item.sku}</option>
+              ))}
+            </select>
+          </label>
+          <label className="cms-field">
+            <span>مقدار تغییر (+ / -)</span>
+            <input required type="number" step="1" value={values.quantity_delta} onChange={(event) => update("quantity_delta", event.target.value)} />
+          </label>
+          <label className="cms-field">
+            <span>نوع گردش</span>
+            <select value={values.kind} onChange={(event) => update("kind", event.target.value)}>
+              <option value="adjustment">اصلاح موجودی</option>
+              <option value="receipt">رسید کالا</option>
+              <option value="return">مرجوعی</option>
+              <option value="sale">فروش</option>
+              <option value="transfer">انتقال</option>
+            </select>
+          </label>
+          <label className="cms-field">
+            <span>کد انبار / محل</span>
+            <input value={values.location_code} onChange={(event) => update("location_code", event.target.value)} />
+          </label>
+          <label className="cms-field">
+            <span>شماره مرجع</span>
+            <input value={values.reference} onChange={(event) => update("reference", event.target.value)} />
+          </label>
+          <label className="cms-field">
+            <span>یادداشت</span>
+            <input value={values.note} onChange={(event) => update("note", event.target.value)} />
+          </label>
+        </div>
+        {error && <p className="cms-inline-error">{error}</p>}
+        {success && <p className="cms-inline-success">{success}</p>}
+        <button className="cms-primary" disabled={saving || !products.length}>
+          {saving ? "در حال ثبت…" : "ثبت گردش انبار"}
+        </button>
+      </form>
+      <section className="cms-box">
+        <header>
+          <div>
+            <h2>موجودی فعلی</h2>
+            <p>
+              ارزش تقریبی بر اساس بهای تمام‌شدهٔ ثبت‌شده برای کالا محاسبه می‌شود.
+              {count > 0 && ` (${count.toLocaleString("fa-IR")} ردیف)`}
+            </p>
+          </div>
+        </header>
+        {loadingLevels && <p className="cms-empty">در حال بارگذاری…</p>}
+        {!loadingLevels && levels.length === 0 && <p className="cms-empty">هنوز ردیف انباری ثبت نشده است.</p>}
+        {!loadingLevels && levels.length > 0 && (
+          <>
+            <div className="cms-table-wrap">
+              <table className="cms-table">
+                <thead>
+                  <tr>
+                    <th>محصول</th>
+                    <th>انبار</th>
+                    <th>موجودی</th>
+                    <th>رزرو</th>
+                    <th>قابل فروش</th>
+                    <th>نقطه سفارش</th>
+                    <th>ارزش موجودی</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {levels.map((level) => {
+                    const available = Number(level.on_hand) - Number(level.reserved);
+                    const product = productsById[level.product] || {};
+                    const isEditing = editingRp[level.id] !== undefined;
+                    const rpValue = isEditing ? editingRp[level.id] : level.reorder_point;
+                    const isSaving = rpSaving[level.id];
+                    return (
+                      <tr key={level.id}>
+                        <td>{level.product_name || product.name}</td>
+                        <td>{level.location_code}</td>
+                        <td>{Number(level.on_hand).toLocaleString("fa-IR")}</td>
+                        <td>{Number(level.reserved).toLocaleString("fa-IR")}</td>
+                        <td className={available <= Number(level.reorder_point) ? "cms-stock-low" : ""}>
+                          {available.toLocaleString("fa-IR")}
+                        </td>
+                        <td>
+                          <div className="cms-rp-edit">
+                            <input
+                              type="number"
+                              min="0"
+                              value={rpValue}
+                              onChange={(e) => setEditingRp((s) => ({ ...s, [level.id]: e.target.value }))}
+                              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); saveReorderPoint(level); } }}
+                            />
+                            {isEditing && (
+                              <button
+                                type="button"
+                                className="cms-outline"
+                                onClick={() => saveReorderPoint(level)}
+                                disabled={isSaving}
+                              >
+                                {isSaving ? "…" : "ذخیره"}
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                        <td>{money(Number(level.on_hand) * Number(product.cost_price || 0))}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            {totalPages > 1 && (
+              <div className="cms-pagination">
+                <button
+                  type="button"
+                  className="cms-outline"
+                  disabled={page <= 1 || loadingLevels}
+                  onClick={() => setPage(Math.max(1, page - 1))}
+                >
+                  قبلی
+                </button>
+                <span>صفحه {page.toLocaleString("fa-IR")} از {totalPages.toLocaleString("fa-IR")}</span>
+                <button
+                  type="button"
+                  className="cms-outline"
+                  disabled={page >= totalPages || loadingLevels}
+                  onClick={() => setPage(Math.min(totalPages, page + 1))}
+                >
+                  بعدی
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </section>
+      <section className="cms-box">
+        <header>
+          <div>
+            <h2>دفتر گردش انبار</h2>
+            <p>تاریخچهٔ تغییرات ثبت‌شده برای پیگیری و تطبیق موجودی.</p>
+          </div>
+        </header>
+        <div className="cms-table-wrap">
+          <table className="cms-table">
+            <thead>
+              <tr>
+                <th>تاریخ</th>
+                <th>محصول</th>
+                <th>نوع</th>
+                <th>تغییر</th>
+                <th>مرجع</th>
+                <th>یادداشت</th>
+              </tr>
+            </thead>
+            <tbody>
+              {movements.slice(0, 100).map((item) => (
+                <tr key={item.id}>
+                  <td>{new Date(item.created_at).toLocaleString("fa-IR")}</td>
+                  <td>{item.product_name}</td>
+                  <td>{item.kind}</td>
+                  <td className={Number(item.quantity_delta) < 0 ? "cms-stock-low" : ""}>
+                    {Number(item.quantity_delta) > 0 ? "+" : ""}
+                    {Number(item.quantity_delta).toLocaleString("fa-IR")}
+                  </td>
+                  <td>{item.reference || "—"}</td>
+                  <td>{item.note || "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!movements.length && <p className="cms-empty">گردشی ثبت نشده است.</p>}
+        </div>
+      </section>
+    </div>
+  );
+}
 export function AccountingPage({ accounts, journals, report, token, onRefresh }) {
   const today = new Date().toISOString().slice(0, 10);
   const [startDate, setStartDate] = useState(`${today.slice(0, 7)}-01`);

@@ -6,7 +6,8 @@ from rest_framework.response import Response
 from apps.catalog.models import Product
 from .models import StockLevel, StockMovement
 from .serializers import StockLevelSerializer, StockMovementSerializer
-
+from django.db.models import Count, F, Sum
+from rest_framework.settings import api_settings as drf_settings
 
 class StockLevelViewSet(viewsets.ModelViewSet):
     queryset = StockLevel.objects.select_related("product")
@@ -14,6 +15,26 @@ class StockLevelViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAdminUser]
     filterset_fields = ["location_code", "product"]
     required_roles = ["inventory_manager", "super_admin"]
+
+    @action(detail=False, methods=["get"], url_path="summary")
+    def summary(self, request):
+        """خلاصهٔ آماری سبک برای کارت‌های صفحهٔ انبار — بدون گرفتن همهٔ رکوردها."""
+        base = StockLevel.objects.all()
+        agg = base.aggregate(
+            total_levels=Count("id"),
+            total_value=Sum(F("on_hand") * F("product__cost_price")),
+        )
+        low_stock_count = (
+            base.annotate(available=F("on_hand") - F("reserved"))
+            .filter(available__lte=F("reorder_point"))
+            .count()
+        )
+        return Response({
+            "total_levels": agg["total_levels"] or 0,
+            "total_value": agg["total_value"] or 0,
+            "low_stock_count": low_stock_count,
+            "page_size": drf_settings.PAGE_SIZE,
+        })    
 
     @action(detail=False, methods=["post"], url_path="adjust")
     def adjust(self, request):

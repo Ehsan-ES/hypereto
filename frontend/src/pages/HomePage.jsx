@@ -705,7 +705,9 @@ export default function HomePage({
     ? saleSelected
     : products.filter((p) => p.discount > 0).slice(0, 6);
 
-  const rootCategories = categories;
+const rootCategories = [...categories].sort((a, b) =>
+  (a.sortOrder - b.sortOrder) || String(a.name || "").localeCompare(String(b.name || ""), "fa")
+);
 
   const goBrand = (brand) => {
     if (!brand) { navigate("/shop"); return; }

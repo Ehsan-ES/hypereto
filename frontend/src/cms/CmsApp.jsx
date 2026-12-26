@@ -80,7 +80,6 @@ export default function CmsApp() {
     block: null,
     orders: [],
     media: [],
-    stockLevels: [],
     movements: [],
     accounts: [],
     journals: [],
@@ -121,7 +120,7 @@ export default function CmsApp() {
     try {
       const [
         summary, products, categories, articles, blocks, orders, media,
-        stockLevels, movements, accounts, journals, financialReport,
+        movements, accounts, journals, financialReport,
         shipments, deliverySlots, cmsUsers, customers,
       ] = await Promise.all([
         fetchSafe(() => api(token, "cms/summary/"), {}),
@@ -131,7 +130,6 @@ export default function CmsApp() {
         fetchSafe(() => api(token, "content-blocks/?content_page=home&placement=home"), []),
         fetchSafe(() => allRows(token, "orders/"), []),
         fetchSafe(() => api(token, "cms/media/"), []),
-        fetchSafe(() => allRows(token, "stock-levels/"), []),
         fetchSafe(() => allRows(token, "stock-movements/"), []),
         fetchSafe(() => allRows(token, "accounts/"), []),
         fetchSafe(() => allRows(token, "journal-entries/"), []),
@@ -149,7 +147,6 @@ export default function CmsApp() {
         block: toRows(blocks).find((item) => item.key === "homepage-config"),
         orders,
         media,
-        stockLevels,
         movements,
         accounts,
         journals,
@@ -236,9 +233,13 @@ export default function CmsApp() {
 
   const remove = async (path, id) => {
     if (!window.confirm("از حذف این مورد مطمئنی؟")) return;
-    await api(token, `${path}/${id}/`, { method: "DELETE" });
-    setNotice("مورد حذف شد.");
-    await load();
+    try {
+      await api(token, `${path}/${id}/`, { method: "DELETE" });
+      setNotice("مورد حذف شد.");
+      await load();
+    } catch (reason) {
+      setError(reason.message);
+    }
   };
 
   if (!token) return <Login onLogin={login} />;
@@ -328,7 +329,7 @@ export default function CmsApp() {
           <OrdersPage items={data.orders} token={token} onRefresh={load} />
         )}
         {!busy && page === "inventory" && canSee("inventory") && (
-          <InventoryPage products={data.products} stockLevels={data.stockLevels} movements={data.movements} onRefresh={load} />
+          <InventoryPage products={data.products} movements={data.movements} token={token} onRefresh={load} />
         )}
         {!busy && page === "accounting" && canSee("accounting") && (
           <AccountingPage accounts={data.accounts} journals={data.journals} report={data.financialReport} token={token} onRefresh={load} />

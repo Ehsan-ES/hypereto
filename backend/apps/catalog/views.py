@@ -1,5 +1,5 @@
 import io
-from itertools import product  # (فعلی)
+from itertools import product 
 
 from django.db import transaction
 from django.http import HttpResponse
@@ -14,7 +14,7 @@ from .models import Category, Product
 from .serializers import CategorySerializer, ProductSerializer
 from .services import import_products_from_zip, build_import_template
 from .throttles import ProductImportThrottle
-
+from django.db.models import ProtectedError
 
 class ProductCursorPagination(CursorPagination):
     """Cursor pagination برای لیست محصولات storefront (غیر staff).
@@ -51,6 +51,17 @@ class CategoryViewSet(viewsets.ModelViewSet):
             data.pop("parent", None)
         serializer.save(**data)
 
+    def destroy(self, request, *args, **kwargs):
+        instance = self.get_object()
+        try:
+            self.perform_destroy(instance)
+        except ProtectedError:
+            return Response(
+                {"detail": "این دسته‌بندی دارای زیردسته یا محصول است و قابل حذف نیست. ابتدا زیردسته‌ها یا محصولات آن را جابه‌جا یا حذف کن."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
 
 class ProductViewSet(viewsets.ModelViewSet):
     queryset = Product.objects.select_related("category").prefetch_related("stock_levels")
@@ -79,33 +90,75 @@ class ProductViewSet(viewsets.ModelViewSet):
             return queryset
         return queryset.filter(is_active=True)
 
-    def update_stock_quantity(self, product, quantity):
-        if quantity in (None, ""):
+    def update_stock_quantity(self, product, quantity, reorder_point=None):
+        """به‌روزرسانی موجودی (StockLevel.on_hand) و/یا نقطهٔ سفارش (StockLevel.reorder_point).
+
+        - quantity: اگر برابر مقدار فعلی (on_hand - reserved) باشد، no-op می‌شود
+          (فرم همیشه همهٔ فیلدها را می‌فرستد؛ جلوگیری از کاهش خاموش موجودی).
+        - reorder_point: اگر خالی/None باشد، دست‌نخورده می‌ماند.
+        """
+        rp_value = None
+        if reorder_point not in (None, ""):
+            try:
+                rp_value = int(reorder_point)
+            except (TypeError, ValueError):
+                raise ValidationError({"reorder_point": "نقطه سفارش معتبر نیست."})
+            if rp_value < 0:
+                raise ValidationError({"reorder_point": "نقطه سفارش نمی‌تواند منفی باشد."})
+
+        qty_provided = quantity not in (None, "")
+
+        if not qty_provided and rp_value is None:
             StockLevel.objects.get_or_create(product=product, location_code="main")
             return
-        target = int(quantity)
-        if target < 0:
-            raise ValidationError({"stock_quantity": "موجودی نمی‌تواند منفی باشد."})
-        level, _ = StockLevel.objects.select_for_update().get_or_create(product=product, location_code="main")
-        delta = target - level.on_hand
-        if target < level.reserved:
-            raise ValidationError({"stock_quantity": "موجودی نمی‌تواند از مقدار رزروشده کمتر باشد."})
-        if delta:
-            level.on_hand = target
-            level.save(update_fields=["on_hand", "updated_at"])
-            StockMovement.objects.create(product=product, kind=StockMovement.Kind.ADJUSTMENT, quantity_delta=delta, note="اصلاح موجودی از فرم محصول")
+
+        level, _ = StockLevel.objects.select_for_update().get_or_create(
+            product=product, location_code="main",
+        )
+
+        changed_fields = []
+        if rp_value is not None:
+            level.reorder_point = rp_value
+            changed_fields.append("reorder_point")
+
+        if qty_provided:
+            target = int(quantity)
+            if target < 0:
+                raise ValidationError({"stock_quantity": "موجودی نمی‌تواند منفی باشد."})
+            displayed_available = level.on_hand - level.reserved
+            if target != displayed_available:
+                if target < level.reserved:
+                    raise ValidationError({"stock_quantity": "موجودی نمی‌تواند از مقدار رزروشده کمتر باشد."})
+                delta = target - level.on_hand
+                if delta:
+                    level.on_hand = target
+                    StockMovement.objects.create(
+                        product=product,
+                        kind=StockMovement.Kind.ADJUSTMENT,
+                        quantity_delta=delta,
+                        note="اصلاح موجودی از فرم محصول",
+                    )
+                    changed_fields.append("on_hand")
+
+        if changed_fields:
+            changed_fields.append("updated_at")
+            level.save(update_fields=changed_fields)
 
     @transaction.atomic
     def perform_create(self, serializer):
-        quantity = getattr(self.request, "data", {}).get("stock_quantity")
+        data = getattr(self.request, "data", {})
+        quantity = data.get("stock_quantity")
+        reorder_point = data.get("reorder_point")
         product = serializer.save()
-        self.update_stock_quantity(product, quantity)
+        self.update_stock_quantity(product, quantity, reorder_point)
 
     @transaction.atomic
     def perform_update(self, serializer):
-        quantity = getattr(self.request, "data", {}).get("stock_quantity")
+        data = getattr(self.request, "data", {})
+        quantity = data.get("stock_quantity")
+        reorder_point = data.get("reorder_point")
         product = serializer.save()
-        self.update_stock_quantity(product, quantity)
+        self.update_stock_quantity(product, quantity, reorder_point)
 
     @action(detail=False,methods=["post"],url_path="import",throttle_classes=[ProductImportThrottle],)
     def import_products(self, request):
@@ -135,3 +188,14 @@ class ProductViewSet(viewsets.ModelViewSet):
         )
         response["Content-Disposition"] = 'attachment; filename="products-template.xlsx"'
         return response
+
+    def destroy(self, request, *args, **kwargs):
+        instance = self.get_object()
+        try:
+            self.perform_destroy(instance)
+        except ProtectedError:
+            return Response(
+                {"detail": "این محصول در سفارش‌ها استفاده شده و قابل حذف نیست؛ به‌جای حذف، آن را غیرفعال کن (نمایش در سایت = خیر)."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response(status=status.HTTP_204_NO_CONTENT)

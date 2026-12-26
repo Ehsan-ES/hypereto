@@ -119,3 +119,41 @@
 .cms-import-report details { margin-top: 8px; }
 .cms-import-report ul { margin: 4px 0 0; padding-left: 18px; direction: rtl; }
 .cms-import-report li { margin: 2px 0; font-size: 12px; }
+
+/* Pagination در صفحهٔ انبار */
+.cms-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 14px 0 4px;
+  font-size: 13px;
+}
+.cms-pagination span {
+  color: var(--ink, #333);
+  font-weight: 600;
+}
+.cms-pagination button {
+  min-width: 72px;
+}
+
+/* ویرایش inline نقطه سفارش */
+.cms-rp-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.cms-rp-edit input {
+  width: 72px;
+  padding: 4px 6px;
+  border: 1px solid var(--line, #ddd);
+  border-radius: 6px;
+  font-size: 13px;
+  text-align: center;
+  background: #fff;
+  color: inherit;
+}
+.cms-rp-edit button {
+  padding: 4px 8px;
+  font-size: 12px;
+}

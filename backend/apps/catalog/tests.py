@@ -4,6 +4,7 @@ from django.utils import timezone
 from datetime import timedelta
 from rest_framework.test import APIClient
 from .models import Category, Product
+from apps.inventory.models import StockMovement, StockLevel
 
 
 class CatalogApiTests(TestCase):
@@ -27,7 +28,7 @@ class CatalogApiTests(TestCase):
     def test_product_writes_require_staff(self):
         payload = {"category": self.category.id, "name": "محصول جدید", "sku": "NEW-01", "price": 1000}
         self.assertIn(self.client.post("/api/v1/products/", payload).status_code, (401, 403))
-        staff = get_user_model().objects.create_user(username="store-manager", password="local-test", is_staff=True)
+        staff = get_user_model().objects.create_user(username="store-manager", password="local-test", is_staff=True, is_superuser=True)
         self.client.force_authenticate(staff)
         response = self.client.post("/api/v1/products/", payload)
         self.assertEqual(response.status_code, 201, response.data)
@@ -199,7 +200,7 @@ class ProductImportTests(TestCase):
     def setUp(self):
         self.client = APIClient()
         self.staff = get_user_model().objects.create_user(
-            username="importer", password="x", is_staff=True,
+            username="importer", password="x", is_staff=True, is_superuser=True,
         )
         self.client.force_authenticate(self.staff)
 
@@ -380,3 +381,76 @@ class ProductImportTests(TestCase):
         import io
         wb = load_workbook(io.BytesIO(response.content))
         self.assertEqual(wb["products"]["A2"].value, "HTO-100006")
+
+class CategoryDeleteProtectionTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.staff = get_user_model().objects.create_user(
+            username="del-staff", password="x", is_staff=True, is_superuser=True,
+        )
+        self.client.force_authenticate(self.staff)
+
+    def test_delete_category_with_products_returns_400(self):
+        cat = Category.objects.create(name="دارای محصول", slug="has-products")
+        Product.objects.create(category=cat, name="P", slug="p", sku="P-1", price=1)
+        response = self.client.delete(f"/api/v1/categories/{cat.id}/")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("detail", response.data)
+
+    def test_delete_category_with_children_returns_400(self):
+        parent = Category.objects.create(name="والد", slug="parent-x")
+        Category.objects.create(name="فرزند", slug="child-x", parent=parent)
+        response = self.client.delete(f"/api/v1/categories/{parent.id}/")
+        self.assertEqual(response.status_code, 400)
+
+    def test_delete_empty_leaf_category_returns_204(self):
+        cat = Category.objects.create(name="برگ خالی", slug="leaf-empty")
+        response = self.client.delete(f"/api/v1/categories/{cat.id}/")
+        self.assertEqual(response.status_code, 204)
+
+
+class ProductReorderPointTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.staff = get_user_model().objects.create_user(
+            username="rp-staff", password="x", is_staff=True, is_superuser=True,
+        )
+        self.client.force_authenticate(self.staff)
+        self.category = Category.objects.create(name="دستهٔ تست")
+
+    def test_create_with_reorder_point(self):
+        response = self.client.post("/api/v1/products/", {
+            "category": self.category.id,
+            "name": "محصول تست",
+            "sku": "RP-1",
+            "price": 1000,
+            "reorder_point": 7,
+        }, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data["reorder_point"], 7)
+        level = StockLevel.objects.get(product_id=response.data["id"], location_code="main")
+        self.assertEqual(level.reorder_point, 7)
+
+    def test_update_reorder_point_does_not_change_stock_when_quantity_unchanged(self):
+        product = Product.objects.create(
+            category=self.category, name="P", slug="rp-p", sku="RP-2", price=1000,
+        )
+        StockLevel.objects.create(product=product, location_code="main", on_hand=10, reserved=2)
+        # مقدار نمایش‌داده‌شده در فرم CMS = on_hand - reserved = 8
+        response = self.client.patch(f"/api/v1/products/{product.id}/", {
+            "reorder_point": 5,
+            "stock_quantity": 8,
+        }, format="json")
+        self.assertEqual(response.status_code, 200, response.data)
+        level = StockLevel.objects.get(product=product, location_code="main")
+        self.assertEqual(level.reorder_point, 5)
+        self.assertEqual(level.on_hand, 10)  # دست‌نخورده
+        self.assertEqual(level.reserved, 2)
+        self.assertFalse(StockMovement.objects.filter(product=product).exists())
+
+    def test_negative_reorder_point_rejected(self):
+        response = self.client.post("/api/v1/products/", {
+            "category": self.category.id,
+            "name": "P", "sku": "RP-3", "price": 1000, "reorder_point": -1,
+        }, format="json")
+        self.assertEqual(response.status_code, 400)

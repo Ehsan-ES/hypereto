@@ -43,7 +43,7 @@ class OrderApiTests(TestCase):
         level.refresh_from_db()
         self.assertEqual(level.reserved, 2)
 
-        staff = get_user_model().objects.create_user(username="finance-staff", is_staff=True)
+        staff = get_user_model().objects.create_user(username="finance-staff", is_staff=True, is_superuser=True)
         staff_client = APIClient()
         staff_client.force_authenticate(staff)
         status_response = staff_client.patch(f"/api/v1/orders/{response.data['id']}/status/", {"status": "paid"}, format="json")

@@ -38,3 +38,57 @@ class InventoryApiTests(TestCase):
         self.level.refresh_from_db()
         self.assertEqual(self.level.on_hand, 8)
         self.assertFalse(StockMovement.objects.exists())
+
+
+class StockLevelSummaryAndPaginationTests(TestCase):
+    """تست‌های summary + pagination + PATCH reorder_point."""
+
+    def setUp(self):
+        self.staff = get_user_model().objects.create_user(
+            username="inv-staff", password="x", is_staff=True, is_superuser=True,
+        )
+        self.client = APIClient()
+        self.client.force_authenticate(self.staff)
+        self.category = Category.objects.create(name="دستهٔ انبار")
+        for i in range(30):
+            product = Product.objects.create(
+                category=self.category, name=f"محصول {i}", slug=f"inv-{i}",
+                sku=f"INV-{i:03d}", price=1000, cost_price=500,
+            )
+            rp = 15 if i < 5 else 2
+            StockLevel.objects.create(
+                product=product, location_code="main",
+                on_hand=10, reserved=0, reorder_point=rp,
+            )
+
+    def test_summary_returns_aggregates(self):
+        response = self.client.get("/api/v1/stock-levels/summary/")
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["total_levels"], 30)
+        self.assertEqual(response.data["total_value"], 30 * 10 * 500)
+        self.assertEqual(response.data["low_stock_count"], 5)
+        self.assertEqual(response.data["page_size"], 24)
+
+    def test_stock_levels_pagination(self):
+        response = self.client.get("/api/v1/stock-levels/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data["results"]), 24)
+        self.assertEqual(response.data["count"], 30)
+        self.assertIsNotNone(response.data["next"])
+        page2 = self.client.get("/api/v1/stock-levels/?page=2")
+        self.assertEqual(page2.status_code, 200)
+        self.assertEqual(len(page2.data["results"]), 6)
+        self.assertIsNone(page2.data["next"])
+
+    def test_patch_reorder_point_only(self):
+        level = StockLevel.objects.first()
+        response = self.client.patch(
+            f"/api/v1/stock-levels/{level.id}/",
+            {"reorder_point": 99},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        level.refresh_from_db()
+        self.assertEqual(level.reorder_point, 99)
+        self.assertEqual(level.on_hand, 10)
+        self.assertEqual(level.reserved, 0)

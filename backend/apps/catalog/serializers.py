@@ -12,6 +12,8 @@ class ProductSerializer(serializers.ModelSerializer):
     category_name = serializers.CharField(source="category.name", read_only=True)
     discount_percent = serializers.IntegerField(read_only=True)
     stock_quantity = serializers.IntegerField(read_only=True)
+    stock_quantity = serializers.IntegerField(read_only=True)
+    reorder_point = serializers.IntegerField(read_only=True)
 
     def get_fields(self):
         fields = super().get_fields()
@@ -41,6 +43,6 @@ class ProductSerializer(serializers.ModelSerializer):
         fields = [
             "id", "category", "category_name", "name", "brand", "slug", "sku", "description", "icon_name",
             "image_url", "price", "cost_price", "compare_at_price", "discount_starts_at", "discount_ends_at",
-            "specifications", "discount_percent", "stock_quantity", "unit", "is_active", "is_available",
+            "specifications", "discount_percent", "reorder_point", "stock_quantity", "unit", "is_active", "is_available",
             "is_featured", "created_at", "updated_at",
         ]

@@ -7,7 +7,7 @@ from .models import Account
 class FinancialReportApiTests(TestCase):
     def setUp(self):
         self.client = APIClient()
-        staff = get_user_model().objects.create_user(username="accounting-admin", password="test", is_staff=True)
+        staff = get_user_model().objects.create_user(username="accountant-staff", is_staff=True, is_superuser=True)
         self.client.force_authenticate(staff)
         self.cash = Account.objects.create(code="1000", name="نقد", kind=Account.Kind.ASSET)
         self.revenue = Account.objects.create(code="4000", name="فروش", kind=Account.Kind.REVENUE)

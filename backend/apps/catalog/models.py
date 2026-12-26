@@ -60,6 +60,14 @@ class Product(models.Model):
         return sum(level.on_hand - level.reserved for level in self.stock_levels.all())
 
     @property
+    def reorder_point(self):
+        """نقطهٔ سفارش انبار اصلی (location_code='main'). اگر StockLevel نبود، 0."""
+        for level in self.stock_levels.all():
+            if level.location_code == "main":
+                return level.reorder_point
+        return 0
+
+    @property
     def discount_percent(self):
         if not self.discount_is_active:
             return 0
