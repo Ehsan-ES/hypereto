@@ -2,6 +2,8 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from rest_framework import serializers
 from apps.core.roles import ALL_ROLES, ROLE_LABELS, ROLE_SUPER_ADMIN
+from .models import CustomerAddress
+
 
 User = get_user_model()
 
@@ -120,3 +122,53 @@ class CustomerSerializer(serializers.ModelSerializer):
             return obj.profile.phone_number
         except Exception:
             return ""
+
+
+class CustomerAddressSerializer(serializers.ModelSerializer):
+    phone_number = serializers.RegexField(
+        regex=r"^09\d{9}$",
+        error_messages={"invalid": "شماره موبایل باید ۱۱ رقم و با ۰۹ شروع شود."},
+    )
+    postal_code = serializers.RegexField(
+        regex=r"^\d{10}$",
+        required=False,
+        allow_blank=True,
+        error_messages={"invalid": "کد پستی باید ۱۰ رقم باشد."},
+    )
+
+    class Meta:
+        model = CustomerAddress
+        fields = [
+            "id", "label", "receiver_name", "phone_number", "province", "city",
+            "address", "postal_code", "house_no", "unit", "is_default",
+            "created_at", "updated_at",
+        ]
+        read_only_fields = ["id", "created_at", "updated_at"]
+
+    def create(self, validated_data):
+        validated_data["user"] = self.context["request"].user
+        return super().create(validated_data)
+
+
+class MeUpdateSerializer(serializers.Serializer):
+    first_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
+    last_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
+    phone_number = serializers.RegexField(
+        regex=r"^09\d{9}$",
+        required=False,
+        allow_blank=True,
+        error_messages={"invalid": "شماره موبایل باید ۱۱ رقم و با ۰۹ شروع شود."},
+    )
+
+    def apply(self, user, validated_data):
+        from .models import CustomerProfile
+        if "first_name" in validated_data:
+            user.first_name = validated_data["first_name"]
+        if "last_name" in validated_data:
+            user.last_name = validated_data["last_name"]
+        user.save(update_fields=["first_name", "last_name"])
+        if "phone_number" in validated_data:
+            profile, _ = CustomerProfile.objects.get_or_create(user=user)
+            profile.phone_number = validated_data["phone_number"]
+            profile.save(update_fields=["phone_number", "updated_at"])
+        return user

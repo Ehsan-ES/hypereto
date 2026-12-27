@@ -244,3 +244,23 @@
   padding: 6px 8px;
   align-self: flex-start;
 }
+
+/* دکمه‌های فاکتور و برچسب در صفحهٔ سفارش‌ها */
+.cms-order-docs {
+  display: inline-flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.cms-order-docs button {
+  padding: 4px 6px;
+  border: 1px solid var(--line, #ddd);
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.cms-order-docs button:hover {
+  background: #f5f5f5;
+}

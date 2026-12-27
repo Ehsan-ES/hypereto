@@ -171,3 +171,107 @@ class TokenRefreshTests(TestCase):
         self.assertEqual(refreshed.status_code, 200)
         self.assertIn("access", refreshed.data)
         self.assertNotEqual(refreshed.data["access"], login.data["access"])
+
+class MeUpdateTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username="me-test@example.com", email="me-test@example.com", password="x",
+            first_name="علی", last_name="رضایی",
+        )
+        self.client = APIClient()
+        self.client.force_authenticate(self.user)
+
+    def test_patch_me_updates_name_and_phone(self):
+        response = self.client.patch("/api/v1/auth/me/", {
+            "first_name": "حسن",
+            "last_name": "محمدی",
+            "phone_number": "09123456789",
+        }, format="json")
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["first_name"], "حسن")
+        self.assertEqual(response.data["last_name"], "محمدی")
+        self.assertEqual(response.data["phone_number"], "09123456789")
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.first_name, "حسن")
+        self.assertEqual(self.user.profile.phone_number, "09123456789")
+
+    def test_patch_me_rejects_invalid_phone(self):
+        response = self.client.patch(
+            "/api/v1/auth/me/", {"phone_number": "12345"}, format="json"
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_patch_me_requires_auth(self):
+        self.client.force_authenticate(None)
+        response = self.client.patch(
+            "/api/v1/auth/me/", {"first_name": "x"}, format="json"
+        )
+        self.assertEqual(response.status_code, 401)
+
+
+class CustomerAddressTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username="addr@example.com", email="addr@example.com", password="x"
+        )
+        self.other = get_user_model().objects.create_user(
+            username="other@example.com", email="other@example.com", password="x"
+        )
+        self.client = APIClient()
+        self.client.force_authenticate(self.user)
+
+    def _payload(self, **overrides):
+        base = {
+            "receiver_name": "گیرنده",
+            "phone_number": "09121234567",
+            "province": "تهران",
+            "city": "تهران",
+            "address": "خیابان آزادی، پلاک ۱۲",
+        }
+        base.update(overrides)
+        return base
+
+    def _results(self, response):
+        data = response.data
+        return data["results"] if isinstance(data, dict) and "results" in data else data
+
+    def test_create_first_address_becomes_default(self):
+        r = self.client.post("/api/v1/addresses/", self._payload(), format="json")
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertTrue(r.data["is_default"])
+
+    def test_second_default_resets_first(self):
+        a1 = self.client.post("/api/v1/addresses/", self._payload(label="خانه"), format="json").data
+        a2 = self.client.post("/api/v1/addresses/", self._payload(label="کار", is_default=True), format="json").data
+        self.assertTrue(a2["is_default"])
+        a1_after = self.client.get(f"/api/v1/addresses/{a1['id']}/").data
+        self.assertFalse(a1_after["is_default"])
+
+    def test_set_default_swaps(self):
+        a1 = self.client.post("/api/v1/addresses/", self._payload(label="خانه"), format="json").data
+        a2 = self.client.post("/api/v1/addresses/", self._payload(label="کار"), format="json").data
+        r = self.client.post(f"/api/v1/addresses/{a2['id']}/set-default/")
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.data["is_default"])
+        self.assertFalse(self.client.get(f"/api/v1/addresses/{a1['id']}/").data["is_default"])
+
+    def test_other_user_cannot_see_address(self):
+        mine = self.client.post("/api/v1/addresses/", self._payload(), format="json").data
+        self.client.force_authenticate(self.other)
+        r = self.client.get(f"/api/v1/addresses/{mine['id']}/")
+        self.assertEqual(r.status_code, 404)
+
+    def test_list_scoped_to_owner(self):
+        self.client.post("/api/v1/addresses/", self._payload(), format="json")
+        self.client.force_authenticate(self.other)
+        self.client.post("/api/v1/addresses/", self._payload(), format="json")
+        r = self.client.get("/api/v1/addresses/")
+        self.assertEqual(len(self._results(r)), 1)
+
+    def test_invalid_phone_rejected(self):
+        r = self.client.post("/api/v1/addresses/", self._payload(phone_number="123"), format="json")
+        self.assertEqual(r.status_code, 400)
+
+    def test_invalid_postal_code_rejected(self):
+        r = self.client.post("/api/v1/addresses/", self._payload(postal_code="1234"), format="json")
+        self.assertEqual(r.status_code, 400)

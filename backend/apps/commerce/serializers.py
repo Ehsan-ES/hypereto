@@ -1,3 +1,5 @@
+import random
+import re
 from django.db import transaction
 from rest_framework import serializers
 from apps.catalog.models import Product
@@ -15,7 +17,7 @@ class OrderItemSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = OrderItem
-        fields = ["id", "product", "product_name", "quantity", "unit_price", "unit_cost", "line_total"]
+        fields = ["id", "product", "product_name", "quantity", "unit_price", "unit_compare_price", "unit_cost", "line_total"]
 
 
 class OrderSerializer(serializers.ModelSerializer):
@@ -25,10 +27,21 @@ class OrderSerializer(serializers.ModelSerializer):
     class Meta:
         model = Order
         fields = [
-            "id", "customer", "status", "subtotal", "shipping_fee", "discount_total", "total",
+            "id", "invoice_number", "customer", "status", "subtotal", "shipping_fee", "discount_total", "total",
             "currency", "address_snapshot", "items", "created_at", "updated_at",
         ]
 
+    
+def _generate_invoice_number():
+    """تولید شماره فاکتور ۴ رقمی یکتا. در صورت پر شدن ظرفیت، ValidationError."""
+    from .models import Order
+    used = set(Order.objects.values_list("invoice_number", flat=True))
+    available = [str(n) for n in range(1000, 10000) if str(n) not in used]
+    if not available:
+        raise serializers.ValidationError(
+            {"invoice_number": "ظرفیت شماره فاکتور (۱۰۰۰ تا ۹۹۹۹) پر شده است."}
+        )
+    return random.choice(available)
 
 class OrderItemCreateSerializer(serializers.Serializer):
     product = serializers.IntegerField(min_value=1)
@@ -38,6 +51,19 @@ class OrderItemCreateSerializer(serializers.Serializer):
 class OrderCreateSerializer(serializers.Serializer):
     items = OrderItemCreateSerializer(many=True, allow_empty=False)
     address_snapshot = serializers.JSONField()
+    phone = serializers.CharField(required=False, allow_blank=True)
+
+    def validate(self, attrs):
+        snap = attrs.get("address_snapshot") or {}
+        top_phone = (attrs.get("phone") or "").strip()
+        snap_phone = (snap.get("phone") or "").strip()
+        phone = top_phone or snap_phone
+        if not re.fullmatch(r"^09\d{9}$", phone):
+            raise serializers.ValidationError(
+                {"phone": "شماره موبایل باید ۱۱ رقم و با ۰۹ شروع شود."}
+            )
+        attrs["phone"] = phone
+        return attrs
 
     @transaction.atomic
     def create(self, validated_data):
@@ -62,13 +88,29 @@ class OrderCreateSerializer(serializers.Serializer):
             levels[product_id] = level
             subtotal += int(product.effective_price) * quantity
 
+        subtotal_before_discount = 0
+        for product_id, quantity in requested.items():
+            product = products[product_id]
+            effective_compare = product.effective_compare_at_price
+            base = int(effective_compare) if effective_compare else int(product.effective_price)
+            subtotal_before_discount += base * quantity
+        discount_total = max(0, subtotal_before_discount - subtotal)
+
         shipping_fee = 0 if subtotal >= 700000 else 45000
+        invoice_number = _generate_invoice_number()
+
+        snap = dict(validated_data["address_snapshot"] or {})
+        snap["phone"] = validated_data["phone"]  # اطمینان از هم‌خوانی
+
         order = Order.objects.create(
             customer=request.user,
             subtotal=subtotal,
             shipping_fee=shipping_fee,
+            discount_total=discount_total,
             total=subtotal + shipping_fee,
-            address_snapshot=validated_data["address_snapshot"],
+            address_snapshot=snap,
+            customer_phone=validated_data["phone"],
+            invoice_number=invoice_number,
         )
         for product_id, quantity in requested.items():
             product = products[product_id]
@@ -81,6 +123,7 @@ class OrderCreateSerializer(serializers.Serializer):
                 product_name=product.name,
                 quantity=quantity,
                 unit_price=product.effective_price,
+                unit_compare_price=product.effective_compare_at_price,
                 unit_cost=product.cost_price,
                 line_total=product.effective_price * quantity,
             )

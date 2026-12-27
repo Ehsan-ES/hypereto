@@ -22,8 +22,10 @@ class Order(models.Model):
     total = models.PositiveBigIntegerField(default=0)
     currency = models.CharField(max_length=3, default="IRR")
     address_snapshot = models.JSONField(default=dict, blank=True)
+    invoice_number = models.CharField(max_length=4, unique=True, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    customer_phone = models.CharField(max_length=20, blank=True)
 
     class Meta:
         ordering = ["-created_at"]
@@ -36,4 +38,6 @@ class OrderItem(models.Model):
     quantity = models.PositiveIntegerField(validators=[MinValueValidator(1)])
     unit_price = models.PositiveBigIntegerField()
     unit_cost = models.PositiveBigIntegerField(default=0)
+    unit_compare_price = models.PositiveBigIntegerField(null=True, blank=True)
     line_total = models.PositiveBigIntegerField()
+

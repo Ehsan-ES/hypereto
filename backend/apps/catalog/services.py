@@ -9,6 +9,7 @@
 import io
 import os
 import zipfile
+import re
 from datetime import date, datetime
 from uuid import uuid4
 
@@ -19,7 +20,7 @@ from django.utils import timezone
 from django.utils.text import slugify
 from rest_framework.exceptions import ValidationError
 
-from .models import Category, Product
+from .models import Category, Product, ProductImage
 
 MAX_ZIP_SIZE = 50 * 1024 * 1024
 MAX_IMAGE_SIZE = 8 * 1024 * 1024
@@ -307,8 +308,29 @@ def parse_row(row_dict):
         is_featured = parse_bool(row_dict.get("is_featured"), False)
     except ValueError as e:
         errors.append(str(e))
-    image_filename = str(row_dict.get("image_filename") or "").strip()
-
+    legacy_image = str(row_dict.get("image_filename") or "").strip()
+    raw_multi = row_dict.get("image_filenames")
+    if isinstance(raw_multi, (list, tuple)):
+        image_filenames = [str(x).strip() for x in raw_multi if str(x).strip()]
+    else:
+        raw_multi_str = str(raw_multi or "").strip()
+        if raw_multi_str:
+            image_filenames = [
+                part.strip() for part in re.split(r"[,|]", raw_multi_str) if part.strip()
+            ]
+        else:
+            image_filenames = []
+    if not image_filenames and legacy_image:
+        image_filenames = [legacy_image]
+    # حذف تکراری‌ها با حفظ ترتیب
+    seen = set()
+    deduped = []
+    for img_name in image_filenames:
+        if img_name not in seen:
+            seen.add(img_name)
+            deduped.append(img_name)
+    image_filenames = deduped
+    
     if errors:
         raise ValueError("؛ ".join(errors))
 
@@ -340,7 +362,7 @@ def parse_row(row_dict):
         "is_active": is_active,
         "is_available": is_available,
         "is_featured": is_featured,
-        "image_filename": image_filename,
+        "image_filenames": image_filenames,
     }
 
 
@@ -415,12 +437,14 @@ def import_products_from_zip(upload, request):
 
 def _create_from_parsed(parsed, zf, request):
     warnings = []
-    image_url = ""
-    if parsed["image_filename"]:
+    successful_urls = []
+    for filename in parsed.get("image_filenames", []):
         try:
-            image_url = extract_image_from_zip(zf, parsed["image_filename"], request)
+            successful_urls.append(extract_image_from_zip(zf, filename, request))
         except ValueError as e:
-            warnings.append(str(e))
+            warnings.append(f"عکس «{filename}»: {e}")
+    image_url = successful_urls[0] if successful_urls else ""
+    extra_image_urls = successful_urls[1:]
 
     sku = parsed["sku"]
     if not sku:
@@ -449,6 +473,14 @@ def _create_from_parsed(parsed, zf, request):
         image_url=image_url,
     )
 
+    for idx, url in enumerate(extra_image_urls):
+        ProductImage.objects.create(
+            product=product,
+            image_url=url,
+            alt="",
+            sort_order=idx,
+        )
+
     if parsed["stock_quantity"] is not None:
         set_stock_quantity(product, parsed["stock_quantity"])
 
@@ -467,7 +499,7 @@ def build_import_template():
 
     headers = [
         "sku", "name", "category", "category_id", "price", "brand", "unit",
-        "description", "specifications", "image_filename",
+        "description", "specifications", "image_filenames",
         "discount_mode", "discount_percent", "sale_price",
         "discount_starts_at", "discount_ends_at",
         "stock_quantity", "cost_price", "icon_name",
@@ -500,7 +532,8 @@ def build_import_template():
         "  - manual → sale_price (< price) را پر کن.",
         "discount_starts_at / discount_ends_at: ISO (2026-12-20T10:00:00) یا Jalali (1403/09/30)",
         "specifications: هر خط یک «key: value»",
-        "image_filename: نام فایل عکس داخل ZIP (مثلاً sku-1001.jpg)",
+        "image_filenames: نام فایل‌های عکس داخل ZIP، جدا شده با کاما یا | (اولین عکس تصویر اصلی می‌شود؛ بقیه در گالری).",
+        "برای سازگاری، ستون قدیمی image_filename (تک عکس) هم پذیرفته می‌شود.",
         "is_active / is_available / is_featured: true / false (پیش‌فرض: true / true / false)",
         "ستون category_id بر category اولویت دارد.",
         "اگر SKU تکراری باشد، آن ردیف خطا می‌خورد و بقیه ادامه پیدا می‌کنند (partial import).",
@@ -508,5 +541,36 @@ def build_import_template():
     ]
     for i, text in enumerate(lines, start=1):
         info.cell(row=i, column=1, value=text)
+
+    # شیت کمکی لیست دسته‌بندی‌ها + DataValidation روی ستون category
+    category_names = list(
+        Category.objects.order_by("name").values_list("name", flat=True)
+    )
+    if category_names:
+        cat_ws = wb.create_sheet("categories_list")
+        cat_ws.append(["category"])
+        for name in category_names:
+            cat_ws.append([name])
+
+        try:
+            cat_col_idx = headers.index("category") + 1
+        except ValueError:
+            cat_col_idx = None
+
+        if cat_col_idx:
+            from openpyxl.utils import get_column_letter
+            from openpyxl.worksheet.datavalidation import DataValidation
+
+            cat_letter = get_column_letter(cat_col_idx)
+            last_data_row = ws.max_row
+            if last_data_row >= 2:
+                dv = DataValidation(
+                    type="list",
+                    formula1=f"categories_list!$A$2:$A${len(category_names) + 1}",
+                    allow_blank=True,
+                    showErrorMessage=False,
+                )
+                ws.add_data_validation(dv)
+                dv.add(f"{cat_letter}2:{cat_letter}{last_data_row}")
 
     return wb

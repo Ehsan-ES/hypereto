@@ -21,9 +21,9 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework_simplejwt.tokens import RefreshToken
 from apps.core.permissions import IsSuperAdmin, IsOrderManagerOrSuper
 from apps.core.roles import ALL_ROLES, ROLE_LABELS, ROLE_SUPER_ADMIN
-from .serializers import CmsUserSerializer, CustomerSerializer
+from .serializers import CmsUserSerializer, CustomerSerializer, CustomerAddressSerializer
 from rest_framework.throttling import AnonRateThrottle
-from .models import CustomerProfile
+from .models import CustomerProfile, CustomerAddress
 
 User = get_user_model()
 
@@ -172,17 +172,15 @@ def customer_login(request):
     })
 
 
-@api_view(["GET"])
-@permission_classes([IsAuthenticated])
-def me(request):
-    user = request.user
+def _me_payload(user):
     roles = []
     if user.is_superuser:
         roles = [ROLE_SUPER_ADMIN]
     elif user.is_staff:
         roles = list(user.groups.filter(name__in=ALL_ROLES).values_list("name", flat=True))
-    phone = user.profile.phone_number if hasattr(user, "profile") else ""
-    return Response({
+    profile = getattr(user, "profile", None)
+    phone = profile.phone_number if profile else ""
+    return {
         "id": user.id,
         "username": user.username,
         "email": user.email,
@@ -193,5 +191,33 @@ def me(request):
         "is_superuser": user.is_superuser,
         "roles": roles,
         "roles_display": [ROLE_LABELS.get(r, r) for r in roles] if roles else ([] if user.is_staff else ["مشتری"]),
-    })
-# User = get_user_model()
+    }
+
+
+@api_view(["GET", "PATCH"])
+@permission_classes([IsAuthenticated])
+def me(request):
+    user = request.user
+    if request.method == "PATCH":
+        from .serializers import MeUpdateSerializer
+        serializer = MeUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.apply(user, serializer.validated_data)
+        user.refresh_from_db()
+    return Response(_me_payload(user))
+
+class CustomerAddressViewSet(viewsets.ModelViewSet):
+    """آدرس‌های متعدد مشتری. هر کاربر فقط آدرس‌های خودش را می‌بیند."""
+    serializer_class = CustomerAddressSerializer
+    permission_classes = [IsAuthenticated]
+    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
+
+    def get_queryset(self):
+        return CustomerAddress.objects.filter(user=self.request.user)
+
+    @action(detail=True, methods=["post"], url_path="set-default")
+    def set_default(self, request, pk=None):
+        addr = self.get_object()
+        addr.is_default = True
+        addr.save()  # save() خودش بقیه را reset می‌کند
+        return Response(self.get_serializer(addr).data)

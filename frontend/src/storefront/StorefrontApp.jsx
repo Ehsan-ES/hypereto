@@ -113,6 +113,18 @@ export default function StorefrontApp() {
     localStorage.setItem("hypereto_user", JSON.stringify(session));
   }, []);
 
+  const updateProfile = useCallback((patch) => {
+  setUser((old) => {
+    if (!old) return old;
+    const next = { ...old, ...patch };
+    if (old.user && typeof old.user === "object") {
+      next.user = { ...old.user, ...patch };
+    }
+    localStorage.setItem("hypereto_user", JSON.stringify(next));
+    return next;
+  });
+    }, []);
+
   const logout = useCallback(() => {
     setUser(null);
     localStorage.removeItem("hypereto_user");
@@ -124,47 +136,48 @@ export default function StorefrontApp() {
   const shipping = subtotal === 0 || subtotal >= 700000 ? 0 : 45000;
   const cartCount = Object.values(cart).reduce((total, count) => total + count, 0);
 
-  const placeOrder = useCallback(async (details) => {
-    const response = await authFetch("orders/", {
-      method: "POST",
-      body: JSON.stringify({
-        address_snapshot: {
-          address: details.address,
-          phone: details.phone,
-          payment_method: details.paymentMethod,
-        },
-        items: cartItems.map((item) => ({
-          product: item.id,
-          quantity: cart[item.id],
-        })),
-      }),
-    });
-    const text = await response.text();
-    let result;
-    try {
-      result = JSON.parse(text);
-    } catch {
-      console.error("Order creation failed. Server response:", text);
-      throw new Error("خطای سرور در ثبت سفارش. کنسول مرورگر را ببین.");
-    }
-    if (!response.ok) {
-      throw new Error(
-        result.detail ||
-          Object.values(result).flat().join(" ") ||
-          "ثبت سفارش انجام نشد."
-      );
-    }
-    const order = {
-      ...result,
-      createdAt: new Date(result.created_at).toLocaleString("fa-IR"),
-      items: cartItems.map((item) => ({ ...item, quantity: cart[item.id] })),
-      user: user.identifier,
-      ...details,
-    };
-    setCart({});
-    localStorage.setItem("hypereto_cart", "{}");
-    return order;
-  }, [cart, cartItems, user]);
+const placeOrder = useCallback(async (details) => {
+  const response = await authFetch("orders/", {
+    method: "POST",
+    body: JSON.stringify({
+      phone: details.phone,
+      address_snapshot: {
+        address: details.address,
+        phone: details.phone,
+        payment_method: details.paymentMethod,
+      },
+      items: cartItems.map((item) => ({
+        product: item.id,
+        quantity: cart[item.id],
+      })),
+    }),
+  });
+  const text = await response.text();
+  let result;
+  try {
+    result = JSON.parse(text);
+  } catch {
+    console.error("Order creation failed. Server response:", text);
+    throw new Error("خطای سرور در ثبت سفارش. کنسول مرورگر را ببین.");
+  }
+  if (!response.ok) {
+    throw new Error(
+      result.detail ||
+        Object.values(result).flat().join(" ") ||
+        "ثبت سفارش انجام نشد."
+    );
+  }
+  const order = {
+    ...result,
+    createdAt: new Date(result.created_at).toLocaleString("fa-IR"),
+    items: cartItems.map((item) => ({ ...item, quantity: cart[item.id] })),
+    user: user.identifier,
+    ...details,
+  };
+  setCart({});
+  localStorage.setItem("hypereto_cart", "{}");
+  return order;
+}, [cart, cartItems, user]);
 
   const theme = cms.config.theme || {};
   return <div className={dark ? "app dark" : "app"} style={{ "--brand-red": theme.primary || "#e63946", "--accent-yellow": theme.yellow || "#fcbf49", "--accent-orange": theme.orange || "#fca311", "--accent-pink": theme.pink || "#ef476f", "--accent-lilac": theme.lilac || "#e0aaff", "--accent-gold": theme.gold || "#ffd60a" }}>
@@ -177,7 +190,7 @@ export default function StorefrontApp() {
       <Route path="/blog/:id" element={<BlogRoute blogs={cms.blogs} />} />
       <Route path="/products/:id" element={<ProductRoute products={cms.products} cart={cart} changeCart={changeCart} onOpenProduct={openProduct} onShop={() => openPage("shop")} />} />
       <Route path="/checkout" element={<CheckoutPage user={user} items={cartItems} cart={cart} subtotal={subtotal} shipping={shipping} onRequireLogin={() => setLoginOpen(true)} onPlaceOrder={placeOrder} onCart={() => setCartOpen(true)} onFinish={() => openPage("home")} />} />
-      <Route path="/profile" element={<ProfilePage user={user} onLogout={logout} onShop={() => openPage("shop")} />} />
+      <Route path="/profile" element={<ProfilePage user={user} onLogout={logout} onShop={() => openPage("shop")} />} onUpdateProfile={updateProfile} />
       <Route path="/info/:page" element={<InfoRoute openPage={openPage} />} />
       <Route path="*" element={<HomePage changeCart={changeCart} cart={cart} setSelectedProduct={openProduct} setQuickViewProduct={setSelectedProduct} />} />    </Routes>
     <SiteFooter openPage={openPage} />

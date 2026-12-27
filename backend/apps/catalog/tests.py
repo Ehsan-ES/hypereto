@@ -382,6 +382,45 @@ class ProductImportTests(TestCase):
         wb = load_workbook(io.BytesIO(response.content))
         self.assertEqual(wb["products"]["A2"].value, "HTO-100006")
 
+    def test_import_with_multiple_images(self):
+        png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 20
+        zip_bytes = self._make_zip(
+            [{
+                "name": "محصول چند عکس",
+                "category": "لبنیات",
+                "price": 1000,
+                "image_filenames": "a.png, b.png",
+            }],
+            images={"a.png": png, "b.png": png},
+        )
+        response = self._upload(zip_bytes)
+        self.assertEqual(len(response.data["created"]), 1)
+        product = Product.objects.get(name="محصول چند عکس")
+        self.assertTrue(product.image_url)
+        self.assertEqual(product.images.count(), 1)
+        extra = product.images.first()
+        self.assertIn("uploads/", extra.image_url)
+
+    def test_template_includes_image_filenames_and_category_dropdown(self):
+        Category.objects.create(name="دستهٔ الف")
+        Category.objects.create(name="دستهٔ ب")
+        response = self.client.get("/api/v1/products/import-template/")
+        self.assertEqual(response.status_code, 200)
+        from openpyxl import load_workbook
+        import io
+        wb = load_workbook(io.BytesIO(response.content))
+        ws = wb["products"]
+        headers = [c.value for c in ws[1]]
+        self.assertIn("image_filenames", headers)
+        self.assertNotIn("image_filename", headers)
+        self.assertIn("categories_list", wb.sheetnames)
+        cat_ws = wb["categories_list"]
+        names = [cat_ws.cell(row=r, column=1).value for r in range(2, cat_ws.max_row + 1)]
+        self.assertIn("دستهٔ الف", names)
+        self.assertIn("دستهٔ ب", names)
+        dvs = list(ws.data_validations.dataValidation)
+        self.assertTrue(any("categories_list" in (dv.formula1 or "") for dv in dvs))
+
 class CategoryDeleteProtectionTests(TestCase):
     def setUp(self):
         self.client = APIClient()

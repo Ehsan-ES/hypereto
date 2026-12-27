@@ -202,3 +202,295 @@ class OrderExportTests(TestCase):
         wb = load_workbook(io.BytesIO(filtered.content))
         ws = wb["Orders"]
         self.assertEqual(ws.max_row, 2)  # هدر + ۱ سفارش
+
+
+class OrderDocumentTests(TestCase):
+    def setUp(self):
+        self.staff = get_user_model().objects.create_user(
+            username="doc-staff", password="x", is_staff=True, is_superuser=True,
+        )
+        self.client = APIClient()
+        self.client.force_authenticate(self.staff)
+
+        self.customer = get_user_model().objects.create_user(
+            username="doc-customer", password="x",
+            first_name="علی", last_name="رضایی",
+        )
+        from apps.identity.models import CustomerProfile
+        CustomerProfile.objects.create(user=self.customer, phone_number="09123456789")
+
+        self.category = Category.objects.create(name="دستهٔ فاکتور")
+        self.product = Product.objects.create(
+            category=self.category, name="محصول فاکتور",
+            slug="doc-p", sku="DOC-1", price=50000,
+        )
+        self.order = Order.objects.create(
+            customer=self.customer,
+            status=Order.Status.PAID,
+            subtotal=100000,
+            shipping_fee=45000,
+            total=145000,
+            address_snapshot={
+                "address": "خیابان آزادی، پلاک ۱۲",
+                "phone": "09123456789",
+                "receiver_name": "گیرندهٔ تست",
+                "province": "تهران",
+                "city": "تهران",
+            },
+        )
+        OrderItem.objects.create(
+            order=self.order,
+            product=self.product,
+            product_name=self.product.name,
+            quantity=2,
+            unit_price=50000,
+            unit_cost=30000,
+            line_total=100000,
+        )
+
+    def test_thermal_invoice_returns_html(self):
+        response = self.client.get(f"/api/v1/orders/{self.order.id}/thermal-invoice/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("text/html", response["Content-Type"])
+        content = response.content.decode("utf-8")
+        self.assertIn(f"#{self.order.id}", content)
+        self.assertIn("محصول فاکتور", content)
+        self.assertIn("گیرندهٔ تست", content)
+        self.assertIn("خیابان آزادی", content)
+
+    def test_thermal_invoice_autoprint(self):
+        response = self.client.get(f"/api/v1/orders/{self.order.id}/thermal-invoice/?autoprint=1")
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode("utf-8")
+        self.assertIn("window.print()", content)
+
+    def test_shipping_label_returns_html(self):
+        response = self.client.get(f"/api/v1/orders/{self.order.id}/shipping-label/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("text/html", response["Content-Type"])
+        content = response.content.decode("utf-8")
+        self.assertIn(f"#{self.order.id}", content)
+        self.assertIn("گیرندهٔ تست", content)
+        self.assertIn("خیابان آزادی", content)
+
+    def test_shipping_label_fallback_when_snapshot_empty(self):
+        self.order.address_snapshot = {}
+        self.order.save()
+        response = self.client.get(f"/api/v1/orders/{self.order.id}/shipping-label/")
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode("utf-8")
+        self.assertIn("علی رضایی", content)
+        self.assertIn("۰۹۱۲۳۴۵۶۷۸۹", content)
+
+    def test_documents_require_staff(self):
+        regular = get_user_model().objects.create_user(username="doc-regular", password="x")
+        self.client.force_authenticate(regular)
+        response = self.client.get(f"/api/v1/orders/{self.order.id}/thermal-invoice/")
+        self.assertEqual(response.status_code, 403)
+
+class InvoiceNumberAndComparePriceTests(TestCase):
+    def setUp(self):
+        self.customer = get_user_model().objects.create_user(
+            username="inv-test-cust", password="x",
+        )
+        self.category = Category.objects.create(name="دستهٔ فاکتور ۲")
+        self.product = Product.objects.create(
+            category=self.category,
+            name="محصول تخفیف‌دار",
+            slug="disc-p",
+            sku="DISC-1",
+            price=40000,
+            compare_at_price=50000,
+        )
+        StockLevel.objects.create(
+            product=self.product, location_code="main", on_hand=100, reserved=0,
+        )
+        self.client = APIClient()
+
+    def test_order_gets_4_digit_unique_invoice_number(self):
+        self.client.force_authenticate(self.customer)
+        payload = {
+            "address_snapshot": {"address": "تهران"},
+            "phone": "09123456789",
+            "items": [{"product": self.product.id, "quantity": 1}],
+        }
+        r1 = self.client.post("/api/v1/orders/", payload, format="json")
+        self.assertEqual(r1.status_code, 201, r1.data)
+        self.assertIsNotNone(r1.data["invoice_number"])
+        self.assertEqual(len(str(r1.data["invoice_number"])), 4)
+
+        r2 = self.client.post("/api/v1/orders/", payload, format="json")
+        self.assertEqual(r2.status_code, 201)
+        self.assertNotEqual(r1.data["invoice_number"], r2.data["invoice_number"])
+
+    def test_order_item_snapshots_compare_price_and_discount_total(self):
+        self.client.force_authenticate(self.customer)
+        response = self.client.post("/api/v1/orders/", {
+            "address_snapshot": {"address": "تهران"},
+            "phone": "09123456789",
+            "items": [{"product": self.product.id, "quantity": 2}],
+        }, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        order = Order.objects.get(pk=response.data["id"])
+        item = order.items.first()
+        self.assertEqual(item.unit_price, 40000)
+        self.assertEqual(item.unit_compare_price, 50000)
+        self.assertEqual(order.discount_total, 20000)  # (50000-40000)*2
+
+    def test_invoice_html_shows_invoice_number_and_prices(self):
+        staff = get_user_model().objects.create_user(
+            username="inv-doc-staff", password="x", is_staff=True, is_superuser=True,
+        )
+        order = Order.objects.create(
+            customer=self.customer,
+            status=Order.Status.PAID,
+            subtotal=40000,
+            total=40000,
+            invoice_number="4821",
+        )
+        OrderItem.objects.create(
+            order=order,
+            product=self.product,
+            product_name=self.product.name,
+            quantity=1,
+            unit_price=40000,
+            unit_compare_price=50000,
+            line_total=40000,
+        )
+        self.client.force_authenticate(staff)
+        response = self.client.get(f"/api/v1/orders/{order.id}/thermal-invoice/")
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode("utf-8")
+        self.assertIn("فاکتور #4821", content)
+        self.assertIn("۴۰,۰۰۰", content)  # unit price
+        self.assertIn("۵۰,۰۰۰", content)  # compare price
+        self.assertIn("<del", content)  # strikethrough markup
+
+    def test_invoice_falls_back_to_order_id_when_no_invoice_number(self):
+        staff = get_user_model().objects.create_user(
+            username="inv-fallback-staff", password="x", is_staff=True, is_superuser=True,
+        )
+        order = Order.objects.create(
+            customer=self.customer,
+            status=Order.Status.PAID,
+            subtotal=40000,
+            total=40000,
+            invoice_number=None,
+        )
+        self.client.force_authenticate(staff)
+        response = self.client.get(f"/api/v1/orders/{order.id}/thermal-invoice/")
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode("utf-8")
+        self.assertIn(f"فاکتور #{order.id}", content)
+
+class CheckoutPhoneTests(TestCase):
+    def setUp(self):
+        self.customer = get_user_model().objects.create_user(
+            username="chk@example.com", email="chk@example.com", password="x",
+        )
+        self.category = Category.objects.create(name="دسته چک", slug="chk-cat")
+        self.product = Product.objects.create(
+            category=self.category, name="محصول چک", slug="chk-prod",
+            sku="CHK-1", price=10000,
+        )
+        StockLevel.objects.create(product=self.product, location_code="main", on_hand=10)
+        self.client = APIClient()
+        self.client.force_authenticate(self.customer)
+
+    def test_checkout_requires_phone(self):
+        r = self.client.post("/api/v1/orders/", {
+            "address_snapshot": {"address": "تهران"},
+            "items": [{"product": self.product.id, "quantity": 1}],
+        }, format="json")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("phone", str(r.data))
+
+    def test_checkout_rejects_email_as_phone(self):
+        r = self.client.post("/api/v1/orders/", {
+            "address_snapshot": {"address": "تهران", "phone": "chk@example.com"},
+            "items": [{"product": self.product.id, "quantity": 1}],
+        }, format="json")
+        self.assertEqual(r.status_code, 400)
+
+    def test_checkout_accepts_top_level_phone(self):
+        r = self.client.post("/api/v1/orders/", {
+            "address_snapshot": {"address": "تهران"},
+            "phone": "09123456789",
+            "items": [{"product": self.product.id, "quantity": 1}],
+        }, format="json")
+        self.assertEqual(r.status_code, 201, r.data)
+        order = Order.objects.get(pk=r.data["id"])
+        self.assertEqual(order.customer_phone, "09123456789")
+        self.assertEqual(order.address_snapshot["phone"], "09123456789")
+
+    def test_checkout_backward_compat_snapshot_phone(self):
+        r = self.client.post("/api/v1/orders/", {
+            "address_snapshot": {"address": "تهران", "phone": "09123456789"},
+            "items": [{"product": self.product.id, "quantity": 1}],
+        }, format="json")
+        self.assertEqual(r.status_code, 201, r.data)
+        order = Order.objects.get(pk=r.data["id"])
+        self.assertEqual(order.customer_phone, "09123456789")
+
+
+class InvoicePhoneNeverEmailTests(TestCase):
+    def setUp(self):
+        self.staff = get_user_model().objects.create_user(
+            username="invp-staff", password="x", is_staff=True, is_superuser=True,
+        )
+        self.customer = get_user_model().objects.create_user(
+            username="invp-cust@example.com", email="invp-cust@example.com", password="x",
+        )
+        from apps.identity.models import CustomerProfile
+        CustomerProfile.objects.create(user=self.customer, phone_number="09123456789")
+        self.category = Category.objects.create(name="دسته فاکتور تلفن")
+        self.product = Product.objects.create(
+            category=self.category, name="کالا", slug="invp-p",
+            sku="INVP-1", price=10000,
+        )
+        self.order = Order.objects.create(
+            customer=self.customer, status=Order.Status.PAID,
+            subtotal=10000, total=10000,
+            address_snapshot={
+                "address": "تهران", "phone": "09123456789",
+                "receiver_name": "گیرنده",
+            },
+            customer_phone="09123456789",
+        )
+        OrderItem.objects.create(
+            order=self.order, product=self.product,
+            product_name="کالا", quantity=1,
+            unit_price=10000, line_total=10000,
+        )
+        self.client = APIClient()
+        self.client.force_authenticate(self.staff)
+
+    def test_invoice_shows_phone_never_email(self):
+        r = self.client.get(f"/api/v1/orders/{self.order.id}/thermal-invoice/")
+        content = r.content.decode("utf-8")
+        self.assertIn("۰۹۱۲۳۴۵۶۷۸۹", content)
+        self.assertNotIn("invp-cust@example.com", content)
+
+    def test_label_shows_phone_never_email(self):
+        r = self.client.get(f"/api/v1/orders/{self.order.id}/shipping-label/")
+        content = r.content.decode("utf-8")
+        self.assertIn("۰۹۱۲۳۴۵۶۷۸۹", content)
+        self.assertNotIn("invp-cust@example.com", content)
+
+    def test_customer_phone_beats_snapshot(self):
+        self.order.customer_phone = "09000000000"
+        self.order.address_snapshot["phone"] = "09111111111"
+        self.order.save()
+        r = self.client.get(f"/api/v1/orders/{self.order.id}/thermal-invoice/")
+        content = r.content.decode("utf-8")
+        self.assertIn("۰۹۰۰۰۰۰۰۰۰۰", content)
+        self.assertNotIn("۰۹۱۱۱۱۱۱۱۱۱", content)
+
+    def test_email_in_snapshot_is_ignored_and_falls_back_to_profile(self):
+        self.order.customer_phone = ""
+        self.order.address_snapshot["phone"] = "invp-cust@example.com"
+        self.order.save()
+        r = self.client.get(f"/api/v1/orders/{self.order.id}/thermal-invoice/")
+        content = r.content.decode("utf-8")
+        self.assertIn("۰۹۱۲۳۴۵۶۷۸۹", content)
+        self.assertNotIn("invp-cust@example.com", content)

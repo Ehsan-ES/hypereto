@@ -14,7 +14,7 @@ from rest_framework_simplejwt.views import TokenRefreshView
 from apps.identity.views import (
     cms_login, request_otp, verify_otp,
     customer_register, customer_login, me,
-    CmsUserViewSet, CustomerViewSet,
+    CmsUserViewSet, CustomerViewSet, CustomerAddressViewSet,
 )
 
 router = DefaultRouter()
@@ -31,6 +31,7 @@ router.register("accounts", AccountViewSet)
 router.register("journal-entries", JournalEntryViewSet)
 router.register("cms/users", CmsUserViewSet, basename="cms-user")
 router.register("cms/customers", CustomerViewSet, basename="cms-customer")
+router.register("addresses", CustomerAddressViewSet, basename="address")
 
 urlpatterns = [
     path("admin/", admin.site.urls),

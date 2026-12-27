@@ -543,10 +543,188 @@ function ImageField({ label, value, token, onChange }) {
 function ActionButtons({ edit, remove }) { return <span><button onClick={edit} title="ویرایش"><Icon name="edit" /></button><button onClick={() => window.confirm("حذف شود؟") && remove()} title="حذف"><Icon name="delete" /></button></span>; }
 
 export function OrdersPage({ items, token, onRefresh }) {
-  const [statuses, setStatuses] = useState({}); const [error, setError] = useState("");
-  const labels = { pending: "در انتظار", paid: "پرداخت‌شده", processing: "در حال آماده‌سازی", shipped: "ارسال‌شده", delivered: "تحویل‌شده", cancelled: "لغوشده", refunded: "مرجوع‌شده" };
-  const changeStatus = async (item) => { setError(""); try { await cmsRequest(token, `orders/${item.id}/status/`, { method: "PATCH", body: JSON.stringify({ status: statuses[item.id] || item.status }) }); await onRefresh(); } catch (reason) { setError(reason.message); } };
-    return <div className="cms-content"><header className="cms-page-heading"><div><h2>سفارش‌ها</h2><p>با تغییر وضعیت، موجودی رزروشده آزاد یا هنگام ارسال از انبار کسر می‌شود.</p></div><div className="cms-page-actions"><ExportExcelButton token={token} path="orders/export/" filename="orders.xlsx" /></div></header>{error && <p className="cms-inline-error">{error}</p>}{items.length ? <div className="cms-table-wrap"><table className="cms-table"><thead><tr><th>شماره</th><th>مشتری</th><th>وضعیت فعلی</th><th>مبلغ</th><th>تاریخ</th><th>به‌روزرسانی</th></tr></thead><tbody>{items.map((item) => <tr key={item.id}><td>#{item.id}</td><td>{item.customer || "—"}</td><td>{labels[item.status] || item.status}</td><td>{Number(item.total).toLocaleString("fa-IR")} تومان</td><td>{new Date(item.created_at).toLocaleDateString("fa-IR")}</td><td><div className="cms-order-status"><select value={statuses[item.id] || item.status} onChange={(event) => setStatuses({ ...statuses, [item.id]: event.target.value })}>{Object.entries(labels).map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select><button className="cms-outline" onClick={() => changeStatus(item)}>ثبت</button></div></td></tr>)}</tbody></table></div> : <p className="cms-empty">هنوز سفارشی در دیتابیس ثبت نشده است.</p>}</div>;
+  const [statuses, setStatuses] = useState({});
+  const [error, setError] = useState("");
+  const labels = {
+    pending: "در انتظار",
+    paid: "پرداخت‌شده",
+    processing: "در حال آماده‌سازی",
+    shipped: "ارسال‌شده",
+    delivered: "تحویل‌شده",
+    cancelled: "لغوشده",
+    refunded: "مرجوع‌شده",
+  };
+  const changeStatus = async (item) => {
+    setError("");
+    try {
+      await cmsRequest(token, `orders/${item.id}/status/`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: statuses[item.id] || item.status }),
+      });
+      await onRefresh();
+    } catch (reason) {
+      setError(reason.message);
+    }
+  };
+  return (
+    <div className="cms-content">
+      <header className="cms-page-heading">
+        <div>
+          <h2>سفارش‌ها</h2>
+          <p>با تغییر وضعیت، موجودی رزروشده آزاد یا هنگام ارسال از انبار کسر می‌شود.</p>
+        </div>
+        <div className="cms-page-actions">
+          <ExportExcelButton token={token} path="orders/export/" filename="orders.xlsx" />
+        </div>
+      </header>
+      {error && <p className="cms-inline-error">{error}</p>}
+      {items.length ? (
+        <div className="cms-table-wrap">
+          <table className="cms-table">
+            <thead>
+              <tr>
+                <th>شماره</th>
+                <th>مشتری</th>
+                <th>وضعیت فعلی</th>
+                <th>مبلغ</th>
+                <th>تاریخ</th>
+                <th>به‌روزرسانی</th>
+                <th>عملیات</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((item) => (
+                <tr key={item.id}>
+                <td>
+                  #{item.id}
+                  {item.invoice_number && (
+                    <small
+                      style={{
+                        display: "block",
+                        color: "#888",
+                        fontSize: "11px",
+                        direction: "ltr",
+                        textAlign: "right",
+                      }}
+                    >
+                      فاکتور #{item.invoice_number}
+                    </small>
+                  )}
+                </td>
+                  <td>{item.customer || "—"}</td>
+                  <td>{labels[item.status] || item.status}</td>
+                  <td>{Number(item.total).toLocaleString("fa-IR")} تومان</td>
+                  <td>{new Date(item.created_at).toLocaleDateString("fa-IR")}</td>
+                  <td>
+                    <div className="cms-order-status">
+                      <select
+                        value={statuses[item.id] || item.status}
+                        onChange={(event) =>
+                          setStatuses({ ...statuses, [item.id]: event.target.value })
+                        }
+                      >
+                        {Object.entries(labels).map(([key, label]) => (
+                          <option value={key} key={key}>{label}</option>
+                        ))}
+                      </select>
+                      <button className="cms-outline" onClick={() => changeStatus(item)}>ثبت</button>
+                    </div>
+                  </td>
+                  <td>
+                    <OrderDocumentsButtons item={item} token={token} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="cms-empty">هنوز سفارشی در دیتابیس ثبت نشده است.</p>
+      )}
+    </div>
+  );
+}
+
+function OrderDocumentsButtons({ item, token }) {
+  const base = `${API_BASE_URL}/orders/${item.id}`;
+
+  const fetchHtml = async (url) => {
+    const response = await fetch(url, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({}));
+      throw new Error(body.detail || "دریافت فایل ناموفق بود.");
+    }
+    return response.blob();
+  };
+
+  const openBlob = async (url) => {
+    try {
+      const blob = await fetchHtml(url);
+      const objUrl = URL.createObjectURL(blob);
+      window.open(objUrl, "_blank", "noopener");
+      setTimeout(() => URL.revokeObjectURL(objUrl), 60000);
+    } catch (reason) {
+      window.alert(reason.message);
+    }
+  };
+
+  const download = async (url, filename) => {
+    try {
+      const blob = await fetchHtml(url);
+      const objUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = objUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(objUrl);
+    } catch (reason) {
+      window.alert(reason.message);
+    }
+  };
+
+  return (
+    <div className="cms-order-docs">
+      <button
+        type="button"
+        onClick={() => openBlob(`${base}/thermal-invoice/`)}
+        title="نمایش فاکتور"
+      >
+        <Icon name="visibility" />
+      </button>
+      <button
+        type="button"
+        onClick={() => openBlob(`${base}/thermal-invoice/?autoprint=1`)}
+        title="چاپ فاکتور حرارتی"
+      >
+        <Icon name="receipt_long" />
+      </button>
+      <button
+        type="button"
+        onClick={() => openBlob(`${base}/shipping-label/?autoprint=1`)}
+        title="چاپ برچسب ارسال"
+      >
+        <Icon name="local_shipping" />
+      </button>
+      <button
+        type="button"
+        onClick={() => download(`${base}/thermal-invoice/`, `invoice-${item.id}.html`)}
+        title="دانلود فاکتور"
+      >
+        <Icon name="download" />
+      </button>
+      <button
+        type="button"
+        onClick={() => download(`${base}/shipping-label/`, `label-${item.id}.html`)}
+        title="دانلود برچسب ارسال"
+      >
+        <Icon name="download" />
+      </button>
+    </div>
+  );
 }
 
 const money = (value) => `${Number(value || 0).toLocaleString("fa-IR")} تومان`;
