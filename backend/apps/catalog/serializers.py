@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Category, Product
+from .models import Category, Product, ProductImage
 
 
 class CategorySerializer(serializers.ModelSerializer):
@@ -7,6 +7,17 @@ class CategorySerializer(serializers.ModelSerializer):
         model = Category
         fields = ["id", "name", "slug", "parent", "image_url", "icon_name", "is_active", "sort_order"]
 
+class ProductImageSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ProductImage
+        fields = ["id", "image_url", "alt", "sort_order"]
+
+
+class ProductImageInputSerializer(serializers.Serializer):
+    """اعتبارسنجی ورودی images در payload محصول (فقط برای sync در ViewSet)."""
+    image_url = serializers.URLField(max_length=500)
+    alt = serializers.CharField(max_length=200, required=False, allow_blank=True, default="")
+    sort_order = serializers.IntegerField(min_value=0, required=False, default=0)
 
 class ProductSerializer(serializers.ModelSerializer):
     category_name = serializers.CharField(source="category.name", read_only=True)
@@ -14,6 +25,7 @@ class ProductSerializer(serializers.ModelSerializer):
     stock_quantity = serializers.IntegerField(read_only=True)
     stock_quantity = serializers.IntegerField(read_only=True)
     reorder_point = serializers.IntegerField(read_only=True)
+    images = ProductImageSerializer(many=True, read_only=True)
 
     def get_fields(self):
         fields = super().get_fields()
@@ -43,6 +55,6 @@ class ProductSerializer(serializers.ModelSerializer):
         fields = [
             "id", "category", "category_name", "name", "brand", "slug", "sku", "description", "icon_name",
             "image_url", "price", "cost_price", "compare_at_price", "discount_starts_at", "discount_ends_at",
-            "specifications", "discount_percent", "reorder_point", "stock_quantity", "unit", "is_active", "is_available",
+            "specifications", "discount_percent", "reorder_point", "images", "stock_quantity", "unit", "is_active", "is_available",
             "is_featured", "created_at", "updated_at",
         ]

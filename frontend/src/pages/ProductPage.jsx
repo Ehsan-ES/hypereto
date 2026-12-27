@@ -1,20 +1,58 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { formatPrice, imageUrl } from "../data.js";
 import MaterialIcon from "../components/MaterialIcon.jsx";
 import QuantityButton from "../components/QuantityButton.jsx";
 import ProductCard from "../components/ProductCard.jsx";
 
 export default function ProductPage({ product, products, quantity, changeCart, onOpenProduct, onShop }) {
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [product?.id]);
+
   if (!product) return <main className="container product-page-loading"><MaterialIcon name="progress_activity" size={32} /><p>در حال بارگذاری اطلاعات محصول…</p></main>;
+
+  const galleryImages = [];
+  const seen = new Set();
+  const extras = Array.isArray(product.images)
+    ? product.images.map((img) => img?.image_url).filter(Boolean)
+    : [];
+  for (const url of [product.image, ...extras]) {
+    if (!url || seen.has(url)) continue;
+    seen.add(url);
+    galleryImages.push(url);
+  }
+  const safeIndex = activeIndex >= 0 && activeIndex < galleryImages.length ? activeIndex : 0;
+  const activeImage = galleryImages[safeIndex] || product.image;
+  const hasGallery = galleryImages.length > 1;
 
   const alternatives = products.filter((item) => String(item.id) !== String(product.id));
   const sameCategory = alternatives.filter((item) => item.category === product.category);
   const similar = (sameCategory.length ? sameCategory : alternatives).slice(0, 4);
   const specifications = product.specifications && typeof product.specifications === "object" ? Object.entries(product.specifications).filter(([, value]) => value !== "" && value != null) : [];
+
   return <main className="container product-page">
     <nav className="product-page-breadcrumb" aria-label="مسیر صفحه"><button onClick={onShop}>فروشگاه</button><MaterialIcon name="chevron_left" size={16} /><span>{product.category}</span><MaterialIcon name="chevron_left" size={16} /><b>{product.title}</b></nav>
     <section className="product-page-main">
-      <img className="product-page-image" src={imageUrl(product.image, 1000)} alt={product.title} />
+      <div className="product-detail-gallery">
+        <img className="product-page-image" src={imageUrl(activeImage, 1000)} alt={product.title} />
+        {hasGallery && (
+          <div className="product-detail-thumbs">
+            {galleryImages.map((src, idx) => (
+              <button
+                key={`${src}-${idx}`}
+                type="button"
+                className={`product-detail-thumb ${idx === safeIndex ? "active" : ""}`}
+                onClick={() => setActiveIndex(idx)}
+                aria-label={`عکس ${idx + 1}`}
+              >
+                <img src={imageUrl(src, 120)} alt="" />
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
       <div className="product-page-copy">
         <span className="product-category">{product.category}</span>
         <h1>{product.title}</h1>

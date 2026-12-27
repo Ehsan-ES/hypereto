@@ -28,6 +28,7 @@ const schemas = {
     ["unit", "مقدار / وزن / حجم هر بسته", "text", false, "مثال: ۵۰۰ گرم، ۱ کیلوگرم، ۹۰۰ میلی‌لیتر، هر عدد"],
     ["icon_name", "آیکون Material (اختیاری)", "text", false, "مثال: water_drop، coffee"],
     ["image_url", "تصویر محصول", "image"],
+    ["images", "گالری عکس‌های اضافی", "product_images"],
     ["description", "توضیحات", "textarea"],
     ["specifications", "مشخصات (هر ردیف: عنوان: مقدار)", "specifications"],
     ["is_active", "نمایش در سایت", "check"],
@@ -117,6 +118,7 @@ function Resource({ kind, items, categories, token, onSave, onDelete, onRefresh 
     if (kind === "products") {
       values.category = safeCategories[0]?.id || "";
       values.discount_mode = "none";
+      values.images = [];
     }
     if (kind === "categories") {
       const maxOrder = items.reduce((m, i) => Math.max(m, Number(i.sort_order || 0)), 0);
@@ -155,6 +157,20 @@ function Resource({ kind, items, categories, token, onSave, onDelete, onRefresh 
       } else {
         payload.reorder_point = Number(payload.reorder_point);
       }
+
+      // گالری عکس‌ها — اعتبارسنجی URL خالی + نرمال‌سازی
+      const rawImages = Array.isArray(form.images) ? form.images : [];
+      const hasEmptyUrl = rawImages.some(
+        (img) => !img || !img.image_url || !String(img.image_url).trim()
+      );
+      if (hasEmptyUrl) {
+        throw new Error("یکی از عکس‌های گالری URL ندارد. آن را پر کن یا حذفش کن.");
+      }
+      payload.images = rawImages.map((img, idx) => ({
+        image_url: String(img.image_url).trim(),
+        alt: String(img.alt || "").trim(),
+        sort_order: idx,
+      }));
 
       delete payload.discount_mode;
       delete payload.discount_percent;
@@ -341,6 +357,13 @@ function EditModal({ record, schema, categories, token, onClose, onSave }) {
       initial.discount_starts_at = record.discount_starts_at || "";
       initial.discount_ends_at = record.discount_ends_at || "";
       initial.stock_quantity = record.stock_quantity ?? "";
+      initial.images = Array.isArray(record.images)
+        ? record.images.map((img) => ({
+            image_url: img.image_url || "",
+            alt: img.alt || "",
+          }))
+        : [];
+      
     }
     return initial;
   });
@@ -441,6 +464,11 @@ function EditorField({ fieldKey, label, type, required, placeholder, value, cate
   if (type === "image") {
     return <ImageField label={label} value={value} token={token} onChange={onChange} />;
   }
+
+  if (type === "product_images") {
+    return <ProductImagesField label={label} value={value} token={token} onChange={onChange} />;
+  }
+
   if (type === "category") {
     const categoryOptions = (Array.isArray(categories) ? categories : [])
       .filter((c) => !record?.id || c.id !== record.id);
@@ -1824,5 +1852,103 @@ function ExportExcelButton({ token, path, filename, label = "خروجی Excel" }
     >
       <Icon name="download" /> {busy ? "در حال تهیه…" : label}
     </button>
+  );
+}
+function ProductImagesField({ label, value, token, onChange }) {
+  const list = Array.isArray(value) ? value : [];
+  const [errors, setErrors] = useState({});
+
+  const update = (idx, key, val) => {
+    onChange(list.map((item, i) => (i === idx ? { ...item, [key]: val } : item)));
+  };
+  const remove = (idx) => {
+    onChange(list.filter((_, i) => i !== idx));
+    setErrors((s) => {
+      const next = { ...s };
+      delete next[idx];
+      return next;
+    });
+  };
+  const add = () => {
+    onChange([...list, { image_url: "", alt: "" }]);
+  };
+  const upload = async (idx, file) => {
+    if (!file) return;
+    setErrors((s) => {
+      const next = { ...s };
+      delete next[idx];
+      return next;
+    });
+    const form = new FormData();
+    form.append("file", file);
+    try {
+      const response = await fetch(`${API_BASE_URL}/cms/media/`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: form,
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.detail || "آپلود ناموفق بود.");
+      update(idx, "image_url", result.url);
+    } catch (reason) {
+      setErrors((s) => ({ ...s, [idx]: reason.message }));
+    }
+  };
+
+  return (
+    <div className="cms-field wide cms-images-editor">
+      <span>{label}</span>
+      {list.length === 0 && (
+        <p className="cms-images-empty">
+          هنوز عکس اضافه‌ای ثبت نشده. تصویر اصلی در فیلد «تصویر محصول» بالاست.
+        </p>
+      )}
+      {list.map((item, idx) => (
+        <div className="cms-image-row" key={idx}>
+          {item.image_url ? (
+            <img className="cms-image-row-thumb" src={item.image_url} alt="" />
+          ) : (
+            <span className="cms-image-row-thumb cms-image-row-thumb--empty">
+              <Icon name="image" />
+            </span>
+          )}
+          <div className="cms-image-row-fields">
+            <input
+              type="text"
+              placeholder="URL تصویر"
+              value={item.image_url || ""}
+              onChange={(e) => update(idx, "image_url", e.target.value)}
+            />
+            <input
+              type="text"
+              placeholder="متن جایگزین (alt) — اختیاری"
+              value={item.alt || ""}
+              onChange={(e) => update(idx, "alt", e.target.value)}
+            />
+            <input
+              type="file"
+              accept="image/*"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                upload(idx, f);
+              }}
+            />
+            {errors[idx] && <small className="cms-inline-error">{errors[idx]}</small>}
+          </div>
+          <button
+            type="button"
+            className="cms-outline danger"
+            onClick={() => remove(idx)}
+            title="حذف عکس"
+          >
+            <Icon name="delete" />
+          </button>
+        </div>
+      ))}
+      <button type="button" className="cms-outline" onClick={add}>
+        <Icon name="add" /> افزودن عکس
+      </button>
+    </div>
   );
 }

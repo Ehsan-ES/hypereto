@@ -71,6 +71,15 @@ export function normalizeProduct(item, index = 0, fallbackOverride = null) {
     discount: Number(item.discount_percent ?? (oldPrice > price ? Math.round((oldPrice - price) * 100 / oldPrice) : 0)),
     unit: item.unit || fallback.unit,
     image: item.image_url || fallback.image,
+    images: Array.isArray(item.images)
+      ? item.images
+          .filter((img) => img && img.image_url)
+          .map((img, i) => ({
+            image_url: img.image_url,
+            alt: img.alt || "",
+            sort_order: Number(img.sort_order ?? i),
+          }))
+      : [],
     description: item.description || "",
     specifications: item.specifications && typeof item.specifications === "object" ? item.specifications : {},
     sku: item.sku || "",

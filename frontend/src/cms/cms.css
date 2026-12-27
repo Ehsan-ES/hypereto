@@ -185,3 +185,62 @@
 .cms-row-selected {
   background: #fff5f5;
 }
+
+/* CMS: گالری عکس‌های محصول */
+.cms-images-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cms-images-empty {
+  font-size: 12px;
+  color: var(--muted, #888);
+  margin: 0;
+}
+.cms-image-row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 8px;
+  border: 1px solid var(--line, #e5e5e5);
+  border-radius: 8px;
+  background: #fafafa;
+}
+.cms-image-row-thumb {
+  width: 56px;
+  height: 56px;
+  border-radius: 8px;
+  object-fit: cover;
+  background: #fff;
+  border: 1px solid var(--line, #e5e5e5);
+  flex: 0 0 auto;
+  display: block;
+}
+.cms-image-row-thumb--empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted, #bbb);
+}
+.cms-image-row-fields {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.cms-image-row-fields input[type="text"] {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--line, #ddd);
+  border-radius: 6px;
+  font-size: 13px;
+  box-sizing: border-box;
+}
+.cms-image-row-fields input[type="file"] {
+  font-size: 12px;
+}
+.cms-image-row .cms-outline.danger {
+  padding: 6px 8px;
+  align-self: flex-start;
+}

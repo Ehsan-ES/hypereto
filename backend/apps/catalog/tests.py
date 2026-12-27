@@ -3,7 +3,7 @@ from django.test import TestCase
 from django.utils import timezone
 from datetime import timedelta
 from rest_framework.test import APIClient
-from .models import Category, Product
+from .models import Category, Product, ProductImage
 from apps.inventory.models import StockMovement, StockLevel
 
 
@@ -539,3 +539,87 @@ class BulkDeactivateTests(TestCase):
             format="json",
         )
         self.assertEqual(response.status_code, 400)
+
+
+class ProductImageTests(TestCase):
+    def setUp(self):
+        self.staff = get_user_model().objects.create_user(
+            username="img-staff", password="x", is_staff=True, is_superuser=True,
+        )
+        self.client = APIClient()
+        self.client.force_authenticate(self.staff)
+        self.category = Category.objects.create(name="دستهٔ عکس")
+
+    def test_create_product_with_images(self):
+        response = self.client.post("/api/v1/products/", {
+            "category": self.category.id,
+            "name": "محصول چند عکس",
+            "sku": "IMG-1",
+            "price": 1000,
+            "images": [
+                {"image_url": "http://localhost:8000/media/1.jpg", "alt": "عکس اول", "sort_order": 0},
+                {"image_url": "http://localhost:8000/media/2.jpg", "alt": "عکس دوم", "sort_order": 1},
+            ],
+        }, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(len(response.data["images"]), 2)
+        product = Product.objects.get(sku="IMG-1")
+        self.assertEqual(product.images.count(), 2)
+        self.assertEqual(product.images.first().alt, "عکس اول")
+        self.assertEqual(product.images.first().sort_order, 0)
+
+    def test_update_replaces_images(self):
+        product = Product.objects.create(
+            category=self.category, name="P", slug="p-img", sku="IMG-2", price=1000,
+        )
+        ProductImage.objects.create(product=product, image_url="http://localhost:8000/media/old.jpg")
+        response = self.client.patch(f"/api/v1/products/{product.id}/", {
+            "images": [
+                {"image_url": "http://localhost:8000/media/new.jpg", "alt": "جدید"},
+            ],
+        }, format="json")
+        self.assertEqual(response.status_code, 200, response.data)
+        product.refresh_from_db()
+        self.assertEqual(product.images.count(), 1)
+        self.assertEqual(product.images.first().image_url, "http://localhost:8000/media/new.jpg")
+
+    def test_create_product_without_images_preserves_compat(self):
+        response = self.client.post("/api/v1/products/", {
+            "category": self.category.id,
+            "name": "بدون عکس اضافی",
+            "sku": "IMG-3",
+            "price": 1000,
+        }, format="json")
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data["images"], [])
+
+    def test_invalid_images_payload_rejected(self):
+        response = self.client.post("/api/v1/products/", {
+            "category": self.category.id,
+            "name": "بد عکس",
+            "sku": "IMG-4",
+            "price": 1000,
+            "images": "not-a-list",
+        }, format="json")
+        self.assertEqual(response.status_code, 400)
+
+    def test_invalid_image_url_rejected(self):
+        response = self.client.post("/api/v1/products/", {
+            "category": self.category.id,
+            "name": "URL بد",
+            "sku": "IMG-5",
+            "price": 1000,
+            "images": [
+                {"image_url": "not-a-url"},
+            ],
+        }, format="json")
+        self.assertEqual(response.status_code, 400)
+
+    def test_cascade_delete_product_deletes_images(self):
+        product = Product.objects.create(
+            category=self.category, name="P", slug="p-img2", sku="IMG-6", price=1000,
+        )
+        ProductImage.objects.create(product=product, image_url="http://localhost:8000/media/x.jpg")
+        self.assertEqual(ProductImage.objects.count(), 1)
+        product.delete()
+        self.assertEqual(ProductImage.objects.count(), 0)

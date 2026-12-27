@@ -10,8 +10,8 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.pagination import CursorPagination, PageNumberPagination
 from rest_framework.response import Response
 from apps.inventory.models import StockLevel, StockMovement
-from .models import Category, Product
-from .serializers import CategorySerializer, ProductSerializer
+from .models import Category, Product, ProductImage
+from .serializers import CategorySerializer, ProductSerializer, ProductImageInputSerializer
 from .services import import_products_from_zip, build_import_template
 from .throttles import ProductImportThrottle
 from django.db.models import ProtectedError
@@ -105,7 +105,7 @@ class CategoryViewSet(viewsets.ModelViewSet):
         return workbook_http_response(wb, "categories.xlsx")
 
 class ProductViewSet(viewsets.ModelViewSet):
-    queryset = Product.objects.select_related("category").prefetch_related("stock_levels")
+    queryset = Product.objects.select_related("category").prefetch_related("stock_levels", "images")
     serializer_class = ProductSerializer
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     search_fields = ["name", "description", "sku", "category__name", "brand"]
@@ -185,6 +185,26 @@ class ProductViewSet(viewsets.ModelViewSet):
             changed_fields.append("updated_at")
             level.save(update_fields=changed_fields)
 
+    def sync_images(self, product, raw_images):
+        """همگام‌سازی ProductImage برای محصول (replace-all).
+        اگر raw_images None باشد (فیلد ارسال نشده)، دست‌نخورده می‌ماند."""
+        if raw_images is None:
+            return
+        if not isinstance(raw_images, list):
+            raise ValidationError({"images": "ساختار images باید لیست باشد."})
+        serializer = ProductImageInputSerializer(data=raw_images, many=True)
+        serializer.is_valid(raise_exception=True)
+        validated = serializer.validated_data
+
+        product.images.all().delete()
+        for idx, item in enumerate(validated):
+            ProductImage.objects.create(
+                product=product,
+                image_url=item["image_url"],
+                alt=item.get("alt") or "",
+                sort_order=item.get("sort_order", idx),
+            )
+
     @transaction.atomic
     def perform_create(self, serializer):
         data = getattr(self.request, "data", {})
@@ -192,6 +212,7 @@ class ProductViewSet(viewsets.ModelViewSet):
         reorder_point = data.get("reorder_point")
         product = serializer.save()
         self.update_stock_quantity(product, quantity, reorder_point)
+        self.sync_images(product, data.get("images"))
 
     @transaction.atomic
     def perform_update(self, serializer):
@@ -200,6 +221,7 @@ class ProductViewSet(viewsets.ModelViewSet):
         reorder_point = data.get("reorder_point")
         product = serializer.save()
         self.update_stock_quantity(product, quantity, reorder_point)
+        self.sync_images(product, data.get("images"))
 
     @action(detail=False,methods=["post"],url_path="import",throttle_classes=[ProductImportThrottle],)
     def import_products(self, request):
