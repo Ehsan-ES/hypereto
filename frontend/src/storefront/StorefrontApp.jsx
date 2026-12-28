@@ -19,6 +19,8 @@ import InfoPage from "../pages/InfoPage.jsx";
 import ProductPage from "../pages/ProductPage.jsx";
 import { authFetch } from "../authFetch.js";
 import { resolveStories } from "../data.js";
+import ContactPage from "../pages/ContactPage.jsx";
+import SupplierPage from "../pages/SupplierPage.jsx";
 
 function readLocal(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key) || JSON.stringify(fallback)); } catch { return fallback; }
@@ -54,6 +56,8 @@ function BlogRoute({ blogs }) {
 function InfoRoute({ openPage }) {
   const { page } = useParams();
   const key = /^\d+$/.test(page) ? `info-${page}` : page;
+  if (key === "info-1") return <ContactPage openPage={openPage} />;
+  if (key === "info-4") return <SupplierPage openPage={openPage} />;
   return <InfoPage page={key} openPage={openPage} />;
 }
 
@@ -61,7 +65,17 @@ export default function StorefrontApp() {
   const cms = useCmsData();
   const navigate = useNavigate();
   const [cart, setCart] = useState(() => readLocal("hypereto_cart", {}));
-  const [dark, setDark] = useState(false);
+  const [dark, setDarkState] = useState(() => {
+  try { return JSON.parse(localStorage.getItem("hypereto_dark") || "false"); }
+  catch { return false; }
+  });
+  const setDark = useCallback((value) => {
+  setDarkState((prev) => {
+    const next = typeof value === "function" ? value(prev) : value;
+    try { localStorage.setItem("hypereto_dark", JSON.stringify(next)); } catch {}
+    return next;
+  });
+  }, []);
   const [sidebar, setSidebar] = useState(true);
   const [activeStoryIndex, setActiveStoryIndex] = useState(null);
   const [selectedProduct, setSelectedProduct] = useState(null);
@@ -180,7 +194,7 @@ const placeOrder = useCallback(async (details) => {
 }, [cart, cartItems, user]);
 
   const theme = cms.config.theme || {};
-  return <div className={dark ? "app dark" : "app"} style={{ "--brand-red": theme.primary || "#e63946", "--accent-yellow": theme.yellow || "#fcbf49", "--accent-orange": theme.orange || "#fca311", "--accent-pink": theme.pink || "#ef476f", "--accent-lilac": theme.lilac || "#e0aaff", "--accent-gold": theme.gold || "#ffd60a" }}>
+  return <div className={dark ? "app dark" : "app"} style={{ "--brand-red": theme.primary || "#DC2626", "--accent-yellow": theme.yellow || "#fcbf49", "--accent-orange": theme.orange || "#fca311", "--accent-pink": theme.pink || "#ef476f", "--accent-lilac": theme.lilac || "#e0aaff", "--accent-gold": theme.gold || "#ffd60a" }}>
     <a className="top-banner" href="#offers"><span className="banner-spark">✳</span> ارسال رایگان برای خریدهای بالای ۷۰۰ هزار تومان <span>همین حالا خرید کن</span><MaterialIcon name="arrow_back" size={15} /></a>
     <SiteHeader cartCount={cartCount} openPage={openPage} onAccount={() => user ? openPage("profile") : setLoginOpen(true)} onCart={() => setCartOpen(true)} signedIn={Boolean(user)} />
     <SiteNavbar openPage={openPage} dark={dark} setDark={setDark} cartCount={cartCount} onCart={() => setCartOpen(true)} />

@@ -35,7 +35,7 @@ import ProductCard from "../components/ProductCard.jsx";
 import MaterialIcon from "../components/MaterialIcon.jsx";
 
 export default function ShopPage({ changeCart, cart, onViewProduct, onQuickView }) {
-  const { products, categories, config } = useCmsData();
+  const { products, categories, config, loading } = useCmsData();
   const [params, setParams] = useSearchParams();
   const [sort, setSort] = React.useState("پیشنهاد هایپرتو");
 
@@ -95,10 +95,11 @@ export default function ShopPage({ changeCart, cart, onViewProduct, onQuickView 
       <div className="breadcrumb"><span>خانه</span><MaterialIcon name="chevron_left" size={14} /><b>فروشگاه</b></div>
       <div className="shop-heading">
         <div><span className="section-kicker">همه‌چیز برای سبد خریدت</span><h1>فروشگاه هایپرتو</h1><p>محصول مورد علاقه‌ات رو تازه و سریع پیدا کن.</p></div>
-        <div className="shop-count">{items.length.toLocaleString("fa-IR")} محصول</div>
+        <div className="shop-count">{loading ? "…" : `${items.length.toLocaleString("fa-IR")} محصول`}</div>
       </div>
 
       {/* ردیف دسته‌بندی اسکرول‌دار */}
+      { !loading && (
       <div className="shop-cat-scroll">
         <button className="shop-cat-scroll__btn" onClick={() => scrollBy(-1)} aria-label="اسکرول به راست"><MaterialIcon name="chevron_right" size={18} /></button>
         <div className="shop-cat-scroll__track" ref={scrollRef}>
@@ -111,9 +112,11 @@ export default function ShopPage({ changeCart, cart, onViewProduct, onQuickView 
         </div>
         <button className="shop-cat-scroll__btn" onClick={() => scrollBy(1)} aria-label="اسکرول به چپ"><MaterialIcon name="chevron_left" size={18} /></button>
       </div>
+      )}
 
       {/* ردیف زیردسته */}
-      {subcategories.length > 0 && (
+      
+      {!loading && subcategories.length > 0 && (
         <div className="shop-subcat-row">
           <button className={!subcategoryParam ? "selected" : ""} onClick={() => setSubcategory("")}>همه</button>
           {subcategories.map((item) => (
@@ -144,14 +147,18 @@ export default function ShopPage({ changeCart, cart, onViewProduct, onQuickView 
       </div>
 
       {queryParam && <p className="search-results">نتایج جستجو برای «{queryParam}»</p>}
-
-      {items.length ? (
-        <div className="product-grid shop-grid">
-          {items.map((item) => (
-            <ProductCard key={item.id} product={item} changeCart={changeCart} cart={cart} onViewProduct={onViewProduct} onQuickView={onQuickView} />
-          ))}
+      {loading ? (
+        <div className="shop-loading">
+          <MaterialIcon name="progress_activity" size={28} />
+          <p>در حال بارگذاری محصولات…</p>
         </div>
-      ) : (
+      ) : items.length ? (
+          <div className="product-grid shop-grid">
+            {items.map((item) => (
+              <ProductCard key={item.id} product={item} changeCart={changeCart} cart={cart} onViewProduct={onViewProduct} onQuickView={onQuickView} />
+            ))}
+          </div>
+        ) : (
         <div className="empty-state"><MaterialIcon name="search" size={30} /><h3>{emptyMessage}</h3><p>عبارت جستجو یا فیلتر دسته‌بندی رو تغییر بده.</p></div>
       )}
     </main>

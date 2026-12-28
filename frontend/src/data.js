@@ -53,9 +53,13 @@ export const blogs = [
   },
 ];
 
+const _apiBase = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000/api/v1";
+const _mediaBase = _apiBase.replace(/\/api\/v1\/?$/, "");
+
 export const imageUrl = (photo, width = 640) => {
   if (!photo) return "";
   if (/^https?:\/\//i.test(photo)) return photo;
+  if (String(photo).startsWith("/")) return `${_mediaBase}${photo}`; // مسیر نسبی مدیا بک‌اند
   return `https://images.unsplash.com/${photo}?auto=format&fit=crop&w=${width}&q=85`;
 };
 export const formatPrice = (price) => `${price.toLocaleString("fa-IR")} تومان`;

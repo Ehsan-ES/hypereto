@@ -1,6 +1,13 @@
 <!doctype html>
 <html lang="fa" dir="rtl">
   <head>
+    <script>
+      try {
+        if (JSON.parse(localStorage.getItem("hypereto_dark") || "false")) {
+          document.documentElement.classList.add("theme-dark");
+        }
+      } catch (e) {}
+    </script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#f5f7f6" />

@@ -81,7 +81,10 @@ export default function SiteHeader({ cartCount, openPage, onAccount, onCart, sig
       </div>
       <div className="header-main">
         <button className="mobile-menu icon-button" aria-label="باز کردن منو"><MaterialIcon name="menu" /></button>
-        <button className="brand" onClick={() => openPage("home")} aria-label="هایپرتو، صفحه اصلی"><span className="brand-mark"><span /></span><span className="brand-name">هایپرتو<small>خرید تازه، زندگی بهتر</small></span></button>
+        <button className="brand" onClick={() => openPage("home")} aria-label="هایپرتو، صفحه اصلی">
+          <img className="brand-logo brand-logo--light" src="/logo-Day.webp" alt="هایپرتو" />
+          <img className="brand-logo brand-logo--dark" src="/logo-NG.webp" alt="هایپرتو" />
+        </button>
         <div className="search-wrap">
           <label className="category-select">
             <select value={selectedCategory} onChange={(event) => handleCategoryChange(event.target.value)} aria-label="انتخاب دسته‌بندی">

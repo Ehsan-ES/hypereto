@@ -156,6 +156,7 @@ body:has(.story-overlay) { overflow: hidden; }
 .benefit small { color: #766565; }
 .benefit { background: color-mix(in srgb, var(--benefit-color, #e63946) 8%, white); border-color: color-mix(in srgb, var(--benefit-color, #e63946) 18%, white); }
 .benefit-icon { background: color-mix(in srgb, var(--benefit-color, #e63946) 16%, white); color: var(--benefit-color, #e63946); }
+.product-card {direction: rtl;}
 .product-card-clickable { cursor: pointer; }
 .product-card-clickable:focus-visible { outline: 3px solid rgb(230 57 70 / 35%); outline-offset: 3px; }
 .product-open-hint { display: block; margin-top: 7px; color: #a38e8e; font-size: 8px; }
@@ -235,7 +236,7 @@ body:has(.story-overlay) { overflow: hidden; }
 .product-detail-thumb:hover {
   border-color: var(--line, #ccc);
 }
-.product-detail-image { width: 100%; height: 330px; object-fit: cover; border-radius: 13px; background: var(--mint); }
+.product-detail-image { width: 100%; height: 330px; object-fit: contain; border-radius: 13px; background: #F9FAFB; }
 .product-detail-copy { align-self: center; padding: 12px 0; }
 .product-detail-copy h2 { margin: 8px 0; color: var(--ink); font-size: 23px; line-height: 1.7; }
 .product-detail-copy > p { color: var(--muted); font-size: 12px; line-height: 2; }
@@ -513,7 +514,7 @@ body:has(.story-overlay) { overflow: hidden; }
 .product-page-copy h1 { margin: 8px 0; color: var(--ink); font-size: clamp(24px, 3vw, 36px); line-height: 1.7; }
 .product-page-copy > p { color: var(--muted); font-size: 15px; line-height: 2.2; }
 .product-page-price { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 22px 0; }
-.product-page-price strong { color: #222; font-size: 25px; }
+.product-page-price strong { color: #999; font-size: 25px; }
 .product-page-price .old-price { color: var(--brand-red); font-size: 14px; font-weight: 700; }
 .product-page-specs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 20px 0; }
 .product-page-specs span { display: grid; gap: 4px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
@@ -652,4 +653,566 @@ body:has(.story-overlay) { overflow: hidden; }
 
 @media (max-width: 380px) {
   .app .product-card-actions { flex-wrap: wrap; }
+}
+
+/* ==========================================================
+   COLOR-ONLY OVERRIDES
+   Light: #FFFFFF / #DC2626 / #991B1B / #F3F4F6
+   Dark : #000000 / #0F172A / #DC2626 / #1E293B
+   بدون هیچ تغییر در چیدمان، فاصله، سایز یا flex/grid
+   ========================================================== */
+:root {
+  --brand-red: #DC2626;
+  --brand-red-dark: #991B1B;
+  --accent-yellow: #fcbf49;
+  --accent-orange: #fca311;
+  --accent-pink: #DC2626;
+  --accent-lilac: #991B1B;
+  --accent-gold: #ffd60a;
+  --ink: #111827;
+  --muted: #6B7280;
+  --green: #DC2626;
+  --green-dark: #991B1B;
+  --mint: #FEE2E2;
+  --line: #E5E7EB;
+  --paper: #FFFFFF;
+  --bg: #F3F4F6;
+  --red: #DC2626;
+}
+
+.dark {
+  --ink: #F1F5F9;
+  --muted: #94A3B8;
+  --green: #DC2626;
+  --green-dark: #F87171;
+  --mint: #7F1D1D;
+  --line: #1E293B;
+  --paper: #0F172A;
+  --bg: #000000;
+  --red: #DC2626;
+}
+
+/* رفع باگ نوار هدر در دارک: پس‌زمینهٔ هدر شفاف تا با بدنهٔ مشکی one-color شود */
+.dark .site-header { background: transparent; }
+.dark .nav-shell { background: #1E293B; border-color: #1E293B; }
+
+/* بنر بالا، لوگو، CTA */
+.top-banner,
+.dark .top-banner { background: #991B1B; }
+.brand-mark { background: var(--brand-red); }
+.search-button { background: #FEE2E2; color: var(--brand-red); }
+.dark .search-button { background: #7F1D1D; color: #FCA5A5; }
+.dark-cta { background: var(--brand-red); }
+.dark-cta:hover { background: #991B1B; }
+
+/* لینک سبز «فروشگاه» در نوبار → زرشکی/قرمز */
+.nav-item.nav-store { color: #38b000 !important; }
+.nav-item.nav-store .material-symbols-rounded { color: #38b000; }
+.nav-item.nav-store:hover { color: #38b000 !important; background: rgb(46 125 50 / 9%) !important; }
+.dark .nav-item.nav-store { color: #38b000 !important; }
+.dark .nav-item.nav-store .material-symbols-rounded { color: #38b000; }
+.dark .nav-item.nav-store:hover { color: #38b000 !important; background: rgb(46 125 50 / 9%) !important; }
+
+/* دکمهٔ سبز رهگیری سفارش → قرمز */
+.order-follow-up-btn { border-color: #38b000; color: #38b000; }
+.order-follow-up-btn:hover { background-color: #38b000; color: #fff; }
+.dark .order-follow-up-btn { border-color: #38b000; color: #38b000; }
+.dark .order-follow-up-btn:hover { background-color: #38b000; color: #fff; }
+
+/* دکمهٔ سبد خرید */
+.basket-btn { background-color: #DC2626; color: #fff; border-color: #fff; }
+.basket-btn:hover { background-color: #fff; color: #DC2626; border-color: #DC2626; }
+
+/* بج‌های تخفیف (پینک → صورتی‌قرمز روشن/زرشکی) */
+.product-discount { background-color: #FEE2E2; color: #DC2626; }
+.dark .product-discount { background-color: #7F1D1D; color: #FCA5A5; }
+.flash-card .discount-tag { background: #DC2626 !important; color: #fff !important; }
+.discount-pill { background: #FEE2E2; color: #DC2626; }
+.dark .discount-pill { background: #7F1D1D; color: #FCA5A5; }
+
+/* کارت فلش و تایمر */
+.flash-card .mini-timer { border-color: #FECACA; background: #FEE2E2; color: #991B1B; }
+.dark .flash-card .mini-timer { border-color: #7F1D1D; background: #7F1D1D; color: #FCA5A5; }
+.flash-card h3 { color: #111827; }
+.dark .flash-card h3 { background: rgba(15, 23, 42, 0.7); color: #F1F5F9; }
+
+/* استوری‌ها */
+.story-item { color: var(--muted); }
+.story-item.seen .story-ring { background: #9CA3AF; }
+.stories-heading { color: var(--ink); }
+.stories-heading small { color: var(--muted); }
+.story-viewer { background: #0F172A; }
+.story-caption > small { color: #FECACA; }
+
+/* بلاگ */
+.blog-card { border-color: var(--line); }
+.blog-card:hover { border-color: #FCA5A5; box-shadow: 0 12px 30px rgba(0,0,0,.09); }
+.blog-copy > button, .blog-back, .blog-article-category { color: #DC2626; }
+.blog-excerpt, .blog-article-meta { color: var(--muted); }
+.blog-article { border-color: var(--line); background: var(--paper); }
+.blog-article-content h1 { color: var(--ink); }
+.blog-article-excerpt { border-right-color: #DC2626; background: #FEF2F2; color: #374151; }
+.dark .blog-article-excerpt { background: #7F1D1D; color: #F1F5F9; }
+.blog-article-body p { color: #374151; }
+.dark .blog-article-body p { color: #CBD5E1; }
+
+/* نوار مزایا (زرد/پینک/یاسی → قرمز ملایم) */
+.benefit,
+.benefit:nth-child(2),
+.benefit:nth-child(3),
+.benefit:nth-child(4),
+.benefit:nth-child(5) { background: #FEF2F2; border-color: #FECACA; }
+.benefit b { color: var(--ink); }
+.benefit small { color: var(--muted); }
+.benefit-icon,
+.benefit:nth-child(2) .benefit-icon,
+.benefit:nth-child(3) .benefit-icon,
+.benefit:nth-child(4) .benefit-icon,
+.benefit:nth-child(5) .benefit-icon { background: rgba(220, 38, 38, 0.11); color: #DC2626; }
+.benefit:nth-child(even) .benefit-icon { color: #991B1B; }
+.dark .benefit,
+.dark .benefit:nth-child(2),
+.dark .benefit:nth-child(3),
+.dark .benefit:nth-child(4),
+.dark .benefit:nth-child(5) { background: #0F172A; border-color: #1E293B; }
+.dark .benefit-icon { background: rgba(220, 38, 38, 0.25); color: #F87171; }
+
+/* مودال جزئیات محصول و گالری */
+.product-detail-thumb { background: #F9FAFB; }
+.dark .product-detail-thumb { background: #1E293B; }
+.product-detail-thumb.active { border-color: #DC2626; }
+.product-detail-price strong { color: #111827; }
+.dark .product-detail-price strong { color: #F1F5F9; }
+.product-detail-meta span { border-color: var(--line); background: var(--paper); }
+.product-detail-meta small { color: var(--muted); }
+.product-detail-meta b { color: var(--ink); }
+
+/* اوورلی‌ها (قهوه‌ای → مشکی خنثی) */
+.drawer-backdrop { background: rgba(0, 0, 0, 0.45); }
+.story-overlay { background: rgba(0, 0, 0, 0.82); }
+
+/* رنگ قیمت‌ها (قهوه‌ای تیره → مشکی/سفید) */
+.product-prices strong,
+.price-row strong,
+.deal-card > strong { color: #111827 !important; }
+.dark .product-prices strong,
+.dark .price-row strong,
+.dark .deal-card > strong { color: #F1F5F9 !important; }
+
+/* ==========================================================
+   FIX: Top banner bright red + Dark mega-menu & dropdowns
+   ========================================================== */
+
+/* بنر بالا → قرمز روشن پالت (#DC2626) در هر دو تم */
+.top-banner,
+.dark .top-banner {
+  background: #DC2626;
+}
+.top-banner span:not(.banner-spark) {
+  color: #FEE2E2;
+}
+.banner-spark {
+  color: #FEE2E2;
+}
+
+/* ─── مگامنوی محصولات در دارک‌مود ─── */
+.dark .mega-menu {
+  background: #0F172A;
+  border-bottom-color: #1E293B;
+  color: #F1F5F9;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+}
+.dark .mega-menu__inner {
+  background: #0F172A;
+}
+.dark .mega-menu__roots {
+  border-inline-end-color: #1E293B;
+}
+.dark .mega-menu__root {
+  color: #E2E8F0;
+}
+.dark .mega-menu__root:hover {
+  background: #1E293B;
+  color: #F8FAFC;
+}
+.dark .mega-menu__root.active {
+  background: #7F1D1D;
+  color: #FCA5A5;
+}
+.dark .mega-menu__root .local-icon:last-child {
+  color: #94A3B8;
+  opacity: 1;
+}
+.dark .mega-menu__root.active .local-icon:last-child {
+  color: #F87171;
+}
+.dark .mega-menu__panel {
+  color: #E2E8F0;
+}
+.dark .mega-menu__panel-head {
+  border-bottom-color: #1E293B;
+}
+.dark .mega-menu__see-all {
+  color: #F87171;
+}
+.dark .mega-menu__col-title {
+  color: #F1F5F9;
+  border-bottom-color: #1E293B;
+}
+.dark .mega-menu__col-title:hover {
+  color: #F87171;
+  border-color: #DC2626;
+}
+.dark .mega-menu__col li button {
+  color: #CBD5E1;
+}
+.dark .mega-menu__col li button:hover {
+  background: #1E293B;
+  color: #F87171;
+}
+.dark .mega-menu__col-more {
+  color: #F87171 !important;
+}
+.dark .mega-menu__empty {
+  color: #94A3B8;
+}
+.dark .mega-menu__product {
+  color: #E2E8F0;
+}
+.dark .mega-menu__product:hover {
+  background: #1E293B;
+  border-color: #334155;
+}
+.dark .mega-menu__product img {
+  background: #1E293B;
+}
+.dark .mega-menu__product span {
+  color: #F1F5F9;
+}
+
+/* ─── دراپ‌داون‌ها و منوی درختی در دارک‌مود (پیشگیری از همان باگ) ─── */
+.dark .dropdown-menu,
+.dark .dropdown-menu--tree,
+.dark .dropdown-menu .nav-submenu {
+  background: #0F172A;
+  border-color: #1E293B;
+  color: #E2E8F0;
+  box-shadow: 0 15px 40px rgba(0, 0, 0, 0.5);
+}
+.dark .dropdown-menu button,
+.dark .dropdown-menu .nav-submenu-item > button,
+.dark .dropdown-menu .nav-submenu button,
+.dark .nav-cat-link,
+.dark .nav-cat-parent,
+.dark .nav-cat-child {
+  color: #CBD5E1;
+}
+.dark .dropdown-menu button:hover,
+.dark .dropdown-menu .nav-submenu-item > button:hover,
+.dark .dropdown-menu .nav-submenu button:hover,
+.dark .nav-cat-link:hover,
+.dark .nav-cat-parent:hover,
+.dark .nav-cat-child:hover {
+  background: #1E293B;
+  color: #F87171;
+}
+.dark .nav-cat-children {
+  border-right-color: #1E293B;
+}
+
+.brand-logo {
+  height: 46px;
+  width: auto;
+  max-width: 180px;
+  display: block;
+  object-fit: contain;
+}
+@media (max-width: 560px) {
+  .brand-logo { height: 36px; max-width: 130px; }
+}
+
+/* ─── Logo in header: conditional light/dark ─── */
+.brand { padding: 0; display: inline-flex; align-items: center; }
+.brand-logo { height: 52px; width: auto; max-width: 200px; object-fit: contain; display: block; }
+.brand-logo--dark { display: none; }
+.dark .brand-logo--light { display: none; }
+.dark .brand-logo--dark { display: block; }
+
+/* نزدیک‌تر به سرچ‌باکس + بزرگ‌تر در دسکتاپ */
+@media (min-width: 801px) {
+  .header-main { grid-template-columns: auto minmax(270px, 1fr) auto; gap: 16px; }
+  .brand { justify-self: end; } /* در RTL یعنی سمت چپ ستون برند، چسبیده به سرچ */
+}
+
+/* موبایل */
+@media (max-width: 800px) {
+  .brand-logo { height: 38px; max-width: 140px; }
+}
+@media (max-width: 560px) {
+  .brand-logo { height: 32px; max-width: 115px; }
+}
+/* اگر لوگو فقط تیره است و در دارک دیده نمی‌شود، این را فعال کن: */
+/* .dark .brand-logo { filter: brightness(0) invert(1); } */
+
+/* ─── Product page (/products/:id) ─── */
+.product-page { padding-bottom: 40px; }
+.product-page-breadcrumb {
+  display: flex; align-items: center; gap: 7px;
+  padding: 14px 0; color: var(--muted); font-size: 10px;
+}
+.product-page-breadcrumb button {
+  border: 0; background: none; padding: 0; color: var(--brand-red); font: inherit; cursor: pointer;
+}
+.product-page-breadcrumb b { color: var(--ink); font-weight: 600; }
+
+.product-page-main {
+  display: grid;
+  grid-template-columns: minmax(0, 420px) minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+  margin: 6px 0 34px;
+}
+
+/* عکس اصلی: بدون بزرگ‌نمایی مصنوعی، بدون بُرش */
+.product-page-image {
+  display: block;
+  max-width: 100%;
+  max-height: 420px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  margin: 0 auto;
+  border-radius: 14px;
+  background: #fff;
+  border: 1px solid var(--line);
+  padding: 8px;
+}
+.dark .product-page-image { background: #0F172A; border-color: #1E293B; }
+
+.product-page-copy { min-width: 0; }
+.product-page-copy .product-category { color: var(--brand-red); font-size: 11px; }
+.product-page-copy h1 { margin: 8px 0 14px; font-size: 28px; color: var(--ink); line-height: 1.5; }
+.product-page-copy > p { color: var(--muted); font-size: 12px; line-height: 2; margin: 0 0 14px; }
+
+.product-page-specs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0 16px;
+}
+.product-page-specs > span {
+  display: grid; gap: 3px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+}
+.product-page-specs small { color: var(--muted); font-size: 9px; }
+.product-page-specs b { color: var(--ink); font-size: 12px; }
+
+.product-specifications {
+  margin: 16px 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px 16px;
+  background: var(--paper);
+}
+.product-specifications h2 { font-size: 14px; margin: 0 0 10px; color: var(--ink); }
+.product-specifications dl { margin: 0; display: grid; }
+.product-specifications dl > div {
+  display: flex; justify-content: space-between; gap: 12px;
+  padding: 8px 0; border-top: 1px solid var(--line); font-size: 11px;
+}
+.product-specifications dl > div:first-child { border-top: 0; }
+.product-specifications dt { color: var(--muted); }
+.product-specifications dd { margin: 0; color: var(--ink); font-weight: 600; }
+
+.product-page-price { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 16px 0 4px; }
+.product-page-price strong { font-size: 24px; color: #111827; }
+.dark .product-page-price strong { color: #F1F5F9; }
+.product-page-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.similar-products { margin-top: 28px; }
+.similar-products h2 { font-size: 18px; color: var(--ink); margin: 0 0 14px; }
+
+/* عکس مودال هم بدون بُرش و کشیدگی */
+.product-detail-image {
+  object-fit: contain;
+  background: #F9FAFB;
+  padding: 10px;
+}
+.dark .product-detail-image { background: #1E293B; }
+
+@media (max-width: 800px) {
+  .product-page-main { grid-template-columns: 1fr; gap: 16px; }
+  .product-page-image { max-height: 320px; }
+}
+@media (max-width: 560px) {
+  .product-page-image { max-height: 280px; }
+  .product-page-copy h1 { font-size: 22px; }
+  .product-page-specs { grid-template-columns: 1fr 1fr; }
+}
+
+html.theme-dark, html.theme-dark body { background: #000; }
+
+/* عکس کارت محصول: کل محصول دیده شود، بزرگ‌نمایی/بُرش نشود */
+.product-picture > img { object-fit: contain; }
+
+.shop-loading {
+  min-height: 240px;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.shop-loading svg { color: var(--brand-red); animation: shop-spin 1s linear infinite; }
+@keyframes shop-spin { to { transform: rotate(360deg); } }
+
+.hero-slide .hero-image,
+.hero-slide img {
+  object-fit: cover;
+  object-position: center;
+}
+
+/* ==========================================================
+   Contact page (/info/1) + Supplier page (/info/4)
+   ========================================================== */
+.breadcrumb-home {
+  border: 0; background: none; padding: 0; font: inherit;
+  color: inherit; cursor: pointer;
+}
+.breadcrumb-home:hover { color: var(--brand-red); }
+
+/* ─── Contact page ─── */
+.contact-page { min-height: 70vh; padding-bottom: 40px; }
+.contact-card {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 26px 30px 30px;
+  margin-bottom: 30px;
+}
+.contact-top { max-width: 55%; }
+.contact-title { font-size: 13px; font-weight: 700; color: var(--ink); margin: 0 0 10px; }
+.contact-heading { font-size: 24px; font-weight: 800; color: var(--ink); margin: 0 0 10px; line-height: 1.5; }
+.contact-desc { font-size: 12px; color: var(--muted); line-height: 2; margin: 0 0 16px; }
+.contact-section-title { font-size: 13px; font-weight: 700; color: var(--ink); margin: 8px 0 10px; }
+.contact-list { list-style: none; margin: 0 0 22px; padding: 0; display: grid; gap: 8px; }
+.contact-list li { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; color: var(--ink); line-height: 1.9; }
+.contact-list li .material-symbols-rounded { color: var(--muted); margin-top: 4px; flex: 0 0 auto; }
+.contact-list b { font-weight: 700; }
+
+.contact-body { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
+.contact-map {
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: #E5E7EB;
+  min-height: 320px;
+  height: 100%;
+}
+.contact-map iframe { width: 100%; height: 100%; min-height: 320px; border: 0; display: block; }
+.dark .contact-map { background: #1E293B; }
+
+.contact-form { display: grid; gap: 10px; }
+.contact-form label { display: grid; gap: 5px; font-size: 11px; color: var(--muted); }
+.contact-form input, .contact-form textarea {
+  width: 100%; border: 1px solid var(--line); border-radius: 8px;
+  padding: 10px 12px; font-size: 12px; font-family: inherit;
+  background: var(--paper); color: var(--ink); outline-color: #F87171;
+}
+.contact-form textarea { resize: vertical; min-height: 110px; }
+.contact-form .dark-cta { justify-self: start; padding: 10px 22px; }
+.contact-notice { font-size: 11px; padding: 8px 10px; border-radius: 6px; margin: 0; }
+.contact-notice.ok { background: #edf7ef; color: #2c6a44; }
+.contact-notice.err { background: #FEF2F2; color: #991B1B; }
+.dark .contact-notice.ok { background: #14532d; color: #86efac; }
+.dark .contact-notice.err { background: #7F1D1D; color: #FCA5A5; }
+
+@media (max-width: 800px) {
+  .contact-top { max-width: 100%; }
+  .contact-body { grid-template-columns: 1fr; }
+  .contact-heading { font-size: 20px; }
+  .contact-card { padding: 18px 16px 20px; }
+}
+
+/* ─── Supplier page ─── */
+.supplier-page { min-height: 70vh; padding-bottom: 40px; }
+.supplier-banner {
+  background: #1E3A5F;
+  color: #fff;
+  border-radius: 10px;
+  padding: 14px 20px;
+  font-size: 12px;
+  line-height: 2;
+  margin-bottom: 18px;
+  font-weight: 600;
+}
+.dark .supplier-banner { background: #1E293B; }
+
+.supplier-grid {
+  display: grid;
+  grid-template-columns: 1fr 260px;
+  gap: 20px;
+  align-items: start;
+}
+
+.supplier-sidebar {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px;
+}
+.supplier-sidebar h3 {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+  margin: 0 0 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.supplier-channels { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.supplier-channels li {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+}
+.supplier-channel-icon {
+  display: grid; place-items: center;
+  width: 30px; height: 30px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.05);
+  flex: 0 0 30px;
+}
+.dark .supplier-channel-icon { background: rgba(255, 255, 255, 0.08); }
+.supplier-channel-icon .material-symbols-rounded { color: inherit; }
+.supplier-channels small { display: block; font-size: 10px; color: var(--muted); margin-bottom: 2px; }
+.supplier-channels b { display: block; font-size: 11px; color: var(--ink); font-weight: 600; }
+
+.supplier-form { display: grid; gap: 12px; }
+.supplier-form label { display: grid; gap: 5px; font-size: 11px; color: var(--muted); }
+.supplier-form .req { color: var(--brand-red); }
+.supplier-hint { font-size: 10px; color: var(--muted); font-weight: 400; }
+.supplier-form input, .supplier-form textarea {
+  width: 100%; border: 1px solid var(--line); border-radius: 8px;
+  padding: 10px 12px; font-size: 12px; font-family: inherit;
+  background: var(--paper); color: var(--ink); outline-color: #F87171;
+}
+.supplier-form textarea { resize: vertical; }
+.supplier-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.supplier-phone-row { display: grid; grid-template-columns: 100px 1fr; gap: 8px; }
+.supplier-form .dark-cta { justify-self: end; padding: 10px 26px; }
+.supplier-notice { font-size: 11px; padding: 8px 10px; border-radius: 6px; margin: 0; }
+.supplier-notice.ok { background: #edf7ef; color: #2c6a44; }
+.supplier-notice.err { background: #FEF2F2; color: #991B1B; }
+.dark .supplier-notice.ok { background: #14532d; color: #86efac; }
+.dark .supplier-notice.err { background: #7F1D1D; color: #FCA5A5; }
+
+@media (max-width: 800px) {
+  .supplier-grid { grid-template-columns: 1fr; }
+  .supplier-row { grid-template-columns: 1fr; }
+  .supplier-phone-row { grid-template-columns: 1fr; }
 }

@@ -378,6 +378,8 @@ function HeroCarousel({ slides, seconds, onSlideClick }) {
   const isMobile = containerWidth < 640;
   const gap = 16;
   const slideW = containerWidth * (isMobile ? 0.85 : 0.5);
+  const dpr = typeof window !== "undefined" ? Math.min(window.devicePixelRatio || 1, 2.5) : 1;
+  const imageRequestWidth = Math.max(1600, Math.ceil(slideW * dpr));
   const step = slideW + gap;
 
   const items = isMulti
@@ -437,13 +439,13 @@ function HeroCarousel({ slides, seconds, onSlideClick }) {
                   position: "relative",
                   background: "#f5f5f5",
                   opacity: isActive ? 1 : 0.72,
-                  transform: isActive ? "scale(1.03)" : "scale(0.94)",
+                  transform: isActive ? "scale(1)" : "scale(0.94)",
                   transition: "opacity 0.45s ease, transform 0.45s ease",
                   boxSizing: "border-box",
                 }}
               >
                 <img
-                  src={imageUrl(slide.image, 1200)}
+                  src={imageUrl(slide.image, imageRequestWidth)}
                   alt={slide.alt}
                   draggable={false}
                   style={{
