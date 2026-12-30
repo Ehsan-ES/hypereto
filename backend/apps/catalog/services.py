@@ -32,7 +32,6 @@ SKU_DIGITS = 6
 
 
 # --- SKU ---
-
 def get_max_sku_number():
     """بزرگ‌ترین عدد SKU با فرمت HTO-XXXXXX در دیتابیس. اگر نبود، SKU_MIN - 1."""
     qs = Product.objects.filter(sku__startswith=f"{SKU_PREFIX}-").values_list("sku", flat=True)
