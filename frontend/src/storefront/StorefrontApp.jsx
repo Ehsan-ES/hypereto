@@ -196,7 +196,7 @@ const placeOrder = useCallback(async (details) => {
   const theme = cms.config.theme || {};
   return <div className={dark ? "app dark" : "app"} style={{ "--brand-red": theme.primary || "#DC2626", "--accent-yellow": theme.yellow || "#fcbf49", "--accent-orange": theme.orange || "#fca311", "--accent-pink": theme.pink || "#ef476f", "--accent-lilac": theme.lilac || "#e0aaff", "--accent-gold": theme.gold || "#ffd60a" }}>
     <a className="top-banner" href="#offers"><span className="banner-spark">✳</span> ارسال رایگان برای خریدهای بالای ۷۰۰ هزار تومان <span>همین حالا خرید کن</span><MaterialIcon name="arrow_back" size={15} /></a>
-    <SiteHeader cartCount={cartCount} openPage={openPage} onAccount={() => user ? openPage("profile") : setLoginOpen(true)} onCart={() => setCartOpen(true)} signedIn={Boolean(user)} />
+    <SiteHeader cartCount={cartCount} openPage={openPage} onAccount={() => user ? openPage("profile") : setLoginOpen(true)} onCart={() => setCartOpen(true)} signedIn={Boolean(user)} dark={dark} setDark={setDark} />
     <SiteNavbar openPage={openPage} dark={dark} setDark={setDark} cartCount={cartCount} onCart={() => setCartOpen(true)} />
     <Routes>
       <Route path="/" element={<HomePage changeCart={changeCart} cart={cart} setSelectedProduct={openProduct} setQuickViewProduct={setSelectedProduct} />} />      <Route path="/shop" element={<ShopPage changeCart={changeCart} cart={cart} onViewProduct={openProduct} onQuickView={setSelectedProduct} />} />
